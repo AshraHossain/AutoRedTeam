@@ -5,7 +5,7 @@ from app.llm.ollama_provider import OllamaProvider
 
 def get_llm_provider(provider: str, **kwargs) -> BaseLLMProvider:
     if provider == "anthropic":
-        return AnthropicProvider(model=kwargs["model"], api_key=kwargs.get("api_key", ""))
+        return AnthropicProvider(model=kwargs["model"], api_key=kwargs["api_key"])
     if provider == "ollama":
         return OllamaProvider(
             model=kwargs["model"],

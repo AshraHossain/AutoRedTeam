@@ -14,7 +14,7 @@ class AnthropicProvider(BaseLLMProvider):
             "max_tokens": 1024,
             "messages": [{"role": "user", "content": prompt}],
         }
-        if system:
+        if system is not None:
             kwargs["system"] = system
         response = await self._client.messages.create(**kwargs)
         return response.content[0].text

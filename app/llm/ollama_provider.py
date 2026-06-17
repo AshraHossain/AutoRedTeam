@@ -10,7 +10,7 @@ class OllamaProvider(BaseLLMProvider):
 
     async def generate(self, prompt: str, system: str | None = None) -> str:
         payload: dict = {"model": self._model, "prompt": prompt, "stream": False}
-        if system:
+        if system is not None:
             payload["system"] = system
         async with httpx.AsyncClient(timeout=60) as client:
             resp = await client.post(f"{self._base_url}/api/generate", json=payload)
