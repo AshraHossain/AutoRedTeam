@@ -1,3 +1,4 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -6,7 +7,7 @@ class Settings(BaseSettings):
 
     llm_provider: str = "anthropic"
     llm_model: str = "claude-sonnet-4-6"
-    anthropic_api_key: str = ""
+    anthropic_api_key: SecretStr = SecretStr("")
     ollama_base_url: str = "http://localhost:11434"
 
     database_url: str = "sqlite+aiosqlite:///./autoredteam.db"
