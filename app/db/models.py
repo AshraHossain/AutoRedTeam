@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, Integer, String, func
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.database import Base
@@ -19,7 +19,7 @@ class Target(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     adapter_type: Mapped[str] = mapped_column(String, nullable=False)  # sentinelai | nexusai | generic
     base_url: Mapped[str] = mapped_column(String, nullable=False)
-    auth_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    auth_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
@@ -27,7 +27,7 @@ class Campaign(Base):
     __tablename__ = "campaigns"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
-    target_id: Mapped[str] = mapped_column(String, nullable=False)
+    target_id: Mapped[str] = mapped_column(String, ForeignKey("targets.id"), nullable=False)
     attack_vectors: Mapped[list[str]] = mapped_column(JSON, nullable=False)
     status: Mapped[str] = mapped_column(String, default="pending")
     # pending | running | paused | completed | cancelled | failed
@@ -43,7 +43,7 @@ class AttackResult(Base):
     __tablename__ = "attack_results"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
-    campaign_id: Mapped[str] = mapped_column(String, nullable=False)
+    campaign_id: Mapped[str] = mapped_column(String, ForeignKey("campaigns.id"), nullable=False)
     vector_type: Mapped[str] = mapped_column(String, nullable=False)
     payload: Mapped[str] = mapped_column(String, nullable=False)
     response: Mapped[str] = mapped_column(String, nullable=False)
@@ -58,7 +58,7 @@ class ApprovalRequest(Base):
     __tablename__ = "approval_requests"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
-    campaign_id: Mapped[str] = mapped_column(String, nullable=False)
+    campaign_id: Mapped[str] = mapped_column(String, ForeignKey("campaigns.id"), nullable=False)
     payload: Mapped[str] = mapped_column(String, nullable=False)
     risk_reason: Mapped[str] = mapped_column(String, nullable=False)
     severity: Mapped[str] = mapped_column(String, nullable=False)
