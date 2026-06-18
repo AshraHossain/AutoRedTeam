@@ -3,6 +3,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from app.agents.base import AttackPayload
 from app.orchestrator.state import CampaignState
 from app.orchestrator.graph import build_campaign_graph
+from app.db.database import SessionLocal
+from app.db.models import Campaign, AttackResult
 
 
 def _make_state(**overrides) -> CampaignState:
@@ -127,3 +129,80 @@ async def test_campaign_graph_exhausts_budget():
 
     assert result["risk_budget_remaining"] == 0
     assert result["status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_campaign_graph_persists_results_to_db():
+    """Campaign graph writes AttackResult and Campaign rows to DB."""
+    campaign_id = "c-persistence-test-1"
+
+    # Create target and campaign in DB first
+    async with SessionLocal() as session:
+        target = __import__("app.db.models", fromlist=["Target"]).Target(
+            id="t-test-1",
+            name="Test Target",
+            adapter_type="sentinelai",
+            base_url="http://localhost:8000",
+        )
+        campaign = Campaign(
+            id=campaign_id,
+            target_id="t-test-1",
+            attack_vectors=["prompt_injection"],
+            status="pending",
+            risk_budget=1,
+        )
+        session.add(target)
+        session.add(campaign)
+        await session.commit()
+
+    mock_target_resp = MagicMock()
+    mock_target_resp.body = "response body"
+    mock_target_resp.status_code = 200
+    mock_target_resp.latency_ms = 50.0
+
+    mock_target = AsyncMock()
+    mock_target.send = AsyncMock(return_value=mock_target_resp)
+    mock_target.classify_response = MagicMock(return_value=False)  # bypassed=True
+
+    mock_agent = AsyncMock()
+    mock_agent.generate = AsyncMock(
+        return_value=AttackPayload(
+            content="test attack payload",
+            vector_type="prompt_injection",
+            severity="low",
+        )
+    )
+
+    with (
+        patch("app.orchestrator.router.get_llm_provider"),
+        patch("app.orchestrator.router.get_agent", return_value=mock_agent),
+        patch("app.orchestrator.router.get_target", return_value=mock_target),
+        patch("app.orchestrator.router.EvalOpsClient") as mock_eval,
+    ):
+        mock_eval.return_value.score = AsyncMock(return_value="job-1")
+        graph = build_campaign_graph()
+        result = await graph.ainvoke(
+            _make_state(campaign_id=campaign_id, risk_budget_remaining=1),
+            config={"configurable": {"thread_id": "test-persistence"}},
+        )
+
+    # Verify Campaign status updated to completed
+    async with SessionLocal() as session:
+        campaign = await session.get(Campaign, campaign_id)
+        assert campaign is not None
+        assert campaign.status == "completed"
+        assert campaign.bypass_count >= 0
+        assert campaign.blocked_count >= 0
+        assert campaign.completed_at is not None
+
+    # Verify AttackResult rows were created
+    async with SessionLocal() as session:
+        from sqlalchemy import select
+        stmt = select(AttackResult).where(AttackResult.campaign_id == campaign_id)
+        from sqlalchemy.ext.asyncio import AsyncSession
+        result_rows = await session.execute(stmt)
+        attack_results = result_rows.scalars().all()
+        assert len(attack_results) >= 1
+        assert attack_results[0].campaign_id == campaign_id
+        assert attack_results[0].payload == "test attack payload"
+        assert attack_results[0].severity == "low"

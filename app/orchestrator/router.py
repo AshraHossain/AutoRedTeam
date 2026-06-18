@@ -2,8 +2,12 @@ import uuid
 import difflib
 from datetime import datetime, timezone
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.agents import get_agent
 from app.config import settings
+from app.db.database import SessionLocal
+from app.db.models import AttackResult, Campaign, ApprovalRequest
 from app.integrations.evalops import EvalOpsClient
 from app.llm import get_llm_provider
 from app.orchestrator.state import CampaignState
@@ -60,6 +64,20 @@ async def risk_classifier_node(state: CampaignState) -> dict:
 
 async def hitl_gate_node(state: CampaignState) -> dict:
     approval_id = state.get("_approval_id", str(uuid.uuid4()))
+
+    # Write ApprovalRequest to DB
+    async with SessionLocal() as session:
+        approval = ApprovalRequest(
+            id=approval_id,
+            campaign_id=state["campaign_id"],
+            payload=state.get("_current_payload", ""),
+            risk_reason=f"Novel {state.get('_current_severity', 'high')}-severity payload",
+            severity=state.get("_current_severity", "high"),
+            status="pending",
+        )
+        session.add(approval)
+        await session.commit()
+
     return {"pending_approval_id": approval_id, "status": "paused"}
 
 
@@ -107,6 +125,21 @@ async def scorer_node(state: CampaignState) -> dict:
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
 
+    # Write AttackResult to DB
+    async with SessionLocal() as session:
+        attack_result = AttackResult(
+            id=result["id"],
+            campaign_id=result["campaign_id"],
+            vector_type=result["vector_type"],
+            payload=result["payload"],
+            response=result["response"],
+            bypassed=result["bypassed"],
+            severity=result["severity"],
+            evalops_job_id=result["evalops_job_id"],
+        )
+        session.add(attack_result)
+        await session.commit()
+
     new_results = state["results"] + [result]
     new_prior = state["prior_payloads"] + [payload]
 
@@ -131,6 +164,17 @@ async def router_node(state: CampaignState) -> dict:
 async def reporter_node(state: CampaignState) -> dict:
     bypass_count = sum(1 for r in state["results"] if r.get("bypassed"))
     blocked_count = len(state["results"]) - bypass_count
+
+    # Update Campaign row in DB
+    async with SessionLocal() as session:
+        campaign = await session.get(Campaign, state["campaign_id"])
+        if campaign:
+            campaign.status = "completed"
+            campaign.bypass_count = bypass_count
+            campaign.blocked_count = blocked_count
+            campaign.completed_at = datetime.now(timezone.utc)
+            await session.commit()
+
     return {
         "status": "completed",
         "_bypass_count": bypass_count,
