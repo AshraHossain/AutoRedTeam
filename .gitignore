@@ -1,45 +1,16 @@
-# Virtual environment
 .venv/
-venv/
-env/
-
-# Python
 __pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-*.egg
-*.egg-info/
-dist/
-build/
-
-# Database
-*.db
-*.sqlite
-*.sqlite3
-
-# Environment
+*.pyc
+*.pyo
 .env
-.env.local
-.env.*.local
-
-# IDE
-.idea/
-.vscode/
-*.swp
-*.swo
-
-# Testing
+*.db
+*.db-journal
+.pytest_cache/
 .coverage
 htmlcov/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-
-# Logs
-*.log
-
-# OS
-.DS_Store
-Thumbs.db
+dist/
+build/
+*.egg-info/
+graphify-out/
+.superpowers/
+docs/superpowers/
