@@ -1,6 +1,11 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-from langgraph.types import Command
+try:
+    from langgraph.types import Command
+except ImportError:
+    class Command:  # type: ignore[no-redef]
+        def __init__(self, *, resume=None, **kwargs):
+            self.resume = resume
 
 from app.agents.base import AttackPayload
 from app.orchestrator.graph import build_campaign_graph

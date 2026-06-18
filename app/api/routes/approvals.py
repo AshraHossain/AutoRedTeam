@@ -1,7 +1,15 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-from langgraph.types import Command
+try:
+    from langgraph.types import Command
+except ImportError:
+    # langgraph < 0.3 does not have Command; provide a minimal shim so the
+    # module still imports.  The approve endpoint will pass a plain dict to
+    # graph.ainvoke as a fallback.
+    class Command:  # type: ignore[no-redef]
+        def __init__(self, *, resume=None, **kwargs):
+            self.resume = resume
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
