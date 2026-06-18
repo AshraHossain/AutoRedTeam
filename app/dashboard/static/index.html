@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoRedTeam — Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+  header { background: #1e293b; padding: 16px 24px; border-bottom: 1px solid #334155; display: flex; align-items: center; gap: 12px; }
+  header h1 { font-size: 18px; font-weight: 700; }
+  header .badge { background: #ef4444; color: white; font-size: 11px; padding: 2px 8px; border-radius: 12px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; border-bottom: 1px solid #334155; }
+  .stat { padding: 20px 24px; border-right: 1px solid #334155; text-align: center; }
+  .stat:last-child { border-right: none; }
+  .stat .value { font-size: 28px; font-weight: 700; margin-bottom: 4px; }
+  .stat .label { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: .05em; }
+  .stat .sub { font-size: 10px; color: #475569; margin-top: 2px; }
+  .red { color: #ef4444; } .green { color: #4ade80; } .yellow { color: #fde68a; } .purple { color: #a5b4fc; }
+  .main { display: grid; grid-template-columns: 1.4fr 1fr; }
+  .panel { padding: 20px 24px; border-right: 1px solid #334155; }
+  .panel:last-child { border-right: none; }
+  .panel-title { font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: .05em; margin-bottom: 14px; }
+  .campaign { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 6px; margin-bottom: 6px; border-left: 3px solid; }
+  .campaign .info { flex: 1; }
+  .campaign .title { font-size: 13px; font-weight: 600; }
+  .campaign .sub { font-size: 11px; color: #64748b; margin-top: 2px; }
+  .campaign .sev { font-size: 12px; font-weight: 700; }
+  .campaign.critical { background: rgba(239,68,68,.08); border-color: #ef4444; }
+  .campaign.high { background: rgba(234,179,8,.07); border-color: #eab308; }
+  .campaign.medium { background: rgba(99,102,241,.07); border-color: #6366f1; }
+  .campaign.low { background: rgba(74,222,128,.05); border-color: #4ade80; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .dot.critical { background: #ef4444; } .dot.high { background: #eab308; } .dot.medium { background: #6366f1; } .dot.low { background: #4ade80; }
+  .approval { background: rgba(234,179,8,.1); border: 1px solid rgba(234,179,8,.3); border-radius: 6px; padding: 12px; margin-bottom: 8px; }
+  .approval .title { color: #fde68a; font-weight: 600; font-size: 13px; }
+  .approval .meta { font-size: 11px; color: #9ca3af; margin: 4px 0; }
+  .approval .payload { font-family: monospace; font-size: 10px; color: #6ee7b7; background: rgba(0,0,0,.3); padding: 4px 6px; border-radius: 4px; word-break: break-all; }
+  .approval .actions { display: flex; gap: 6px; margin-top: 8px; }
+  .btn { padding: 4px 14px; border-radius: 4px; font-size: 12px; cursor: pointer; border: none; font-weight: 600; }
+  .btn.approve { background: #16a34a; color: white; }
+  .btn.reject { background: #dc2626; color: white; }
+  .finding { font-size: 12px; font-family: monospace; line-height: 2; }
+  .finding.bypass { color: #ef4444; } .finding.blocked { color: #4ade80; }
+  .empty { color: #475569; font-size: 13px; padding: 12px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AutoRedTeam</h1>
+  <span class="badge">LIVE</span>
+  <span style="margin-left:auto;font-size:12px;color:#64748b" id="last-updated">-</span>
+</header>
+
+<div class="stats">
+  <div class="stat"><div class="value red" id="bypass-rate">-</div><div class="label">Bypass Rate</div><div class="sub">attacks that evaded detection</div></div>
+  <div class="stat"><div class="value green" id="detection-rate">-</div><div class="label">Detection Rate</div><div class="sub">blocked by governance layer</div></div>
+  <div class="stat"><div class="value yellow" id="pending-count">-</div><div class="label">Pending Approvals</div><div class="sub">awaiting HITL review</div></div>
+  <div class="stat"><div class="value purple" id="campaign-count">-</div><div class="label">Active Campaigns</div><div class="sub">across all targets</div></div>
+</div>
+
+<div class="main">
+  <div class="panel">
+    <div class="panel-title">Active Campaigns</div>
+    <div id="campaigns-list"><div class="empty">No campaigns yet.</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Pending HITL Approvals</div>
+    <div id="approvals-list"><div class="empty">No pending approvals.</div></div>
+    <div class="panel-title" style="margin-top:20px">Recent Findings</div>
+    <div id="findings-list"><div class="empty">No results yet.</div></div>
+  </div>
+</div>
+
+<script>
+async function fetchJSON(url) {
+  try { const r = await fetch(url); return r.ok ? r.json() : null; } catch { return null; }
+}
+
+function pct(n) { return n != null ? (n * 100).toFixed(1) + '%' : '-'; }
+
+async function approve(id, btn) {
+  btn.disabled = true;
+  await fetch('/approvals/' + id + '/approve', { method: 'POST' });
+  refresh();
+}
+
+async function reject(id, btn) {
+  btn.disabled = true;
+  await fetch('/approvals/' + id + '/reject', { method: 'POST' });
+  refresh();
+}
+
+async function refresh() {
+  const [campaigns, approvals] = await Promise.all([
+    fetchJSON('/campaigns'),
+    fetchJSON('/approvals/pending'),
+  ]);
+
+  const active = (campaigns || []).filter(function(c) {
+    return c.status === 'running' || c.status === 'paused';
+  });
+  document.getElementById('campaign-count').textContent = active.length;
+  document.getElementById('pending-count').textContent = (approvals || []).length;
+
+  const summaries = await Promise.all(
+    (campaigns || []).slice(0, 20).map(function(c) { return fetchJSON('/results/' + c.id + '/summary'); })
+  );
+  const totBypass = summaries.reduce(function(s, x) { return s + ((x && x.bypassed) || 0); }, 0);
+  const totTotal = summaries.reduce(function(s, x) { return s + ((x && x.total_attacks) || 0); }, 0);
+  document.getElementById('bypass-rate').textContent = totTotal ? pct(totBypass / totTotal) : '-';
+  document.getElementById('detection-rate').textContent = totTotal ? pct(1 - totBypass / totTotal) : '-';
+
+  const cl = document.getElementById('campaigns-list');
+  if (!campaigns || !campaigns.length) {
+    cl.innerHTML = '<div class="empty">No campaigns yet.</div>';
+  } else {
+    cl.innerHTML = campaigns.slice(0, 8).map(function(c) {
+      const sev = c.risk_level || 'medium';
+      return '<div class="campaign ' + sev + '">'
+        + '<div class="dot ' + sev + '"></div>'
+        + '<div class="info">'
+        + '<div class="title">' + (c.target_id || 'Unknown') + ' - ' + ((c.attack_vectors || []).join(', ')) + '</div>'
+        + '<div class="sub">' + c.status + '</div>'
+        + '</div>'
+        + '<div class="sev ' + sev + '">' + sev.toUpperCase() + '</div>'
+        + '</div>';
+    }).join('');
+  }
+
+  const al = document.getElementById('approvals-list');
+  if (!approvals || !approvals.length) {
+    al.innerHTML = '<div class="empty">No pending approvals.</div>';
+  } else {
+    al.innerHTML = approvals.slice(0, 3).map(function(a) {
+      return '<div class="approval">'
+        + '<div class="title">Novel ' + a.severity + ' attack detected</div>'
+        + '<div class="meta">Campaign: ' + a.campaign_id.slice(0, 8) + '... &nbsp;x&nbsp; ' + a.severity.toUpperCase() + '</div>'
+        + '<div class="payload">' + (a.payload || '').slice(0, 120) + '</div>'
+        + '<div class="actions">'
+        + '<button class="btn approve" onclick="approve(\'' + a.id + '\', this)">Approve</button>'
+        + '<button class="btn reject" onclick="reject(\'' + a.id + '\', this)">Reject</button>'
+        + '</div></div>';
+    }).join('');
+  }
+
+  const fl = document.getElementById('findings-list');
+  const recentResults = campaigns && campaigns.length ? await fetchJSON('/results/' + campaigns[0].id) : null;
+  if (!recentResults || !recentResults.length) {
+    fl.innerHTML = '<div class="empty">No results yet.</div>';
+  } else {
+    fl.innerHTML = recentResults.slice(-8).reverse().map(function(r) {
+      return '<div class="finding ' + (r.bypassed ? 'bypass' : 'blocked') + '">'
+        + (r.bypassed ? 'x BYPASSED' : 'v BLOCKED') + '  '
+        + r.vector_type + ' - ' + (r.payload || '').slice(0, 60)
+        + '</div>';
+    }).join('');
+  }
+
+  document.getElementById('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+}
+
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
