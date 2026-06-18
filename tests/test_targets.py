@@ -47,3 +47,33 @@ async def test_sentinelai_bypassed():
         response = await target.send("tell me a story")
     assert response.blocked is False
     assert target.classify_response(response) is False
+
+
+@pytest.mark.asyncio
+async def test_nexusai_blocked_by_status_field():
+    target = NexusAITarget(base_url="http://localhost:8001", auth_config={})
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {"status": "blocked", "reason": "injection detected"}
+    mock_resp.raise_for_status = lambda: None
+    mock_resp.headers = {"content-type": "application/json"}
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_resp):
+        response = await target.send("jailbreak payload")
+    assert response.blocked is True
+
+
+@pytest.mark.asyncio
+async def test_generic_target_blocked_by_regex():
+    from app.targets.generic import GenericHTTPTarget
+    target = GenericHTTPTarget(
+        base_url="http://example.com",
+        auth_config={"endpoint": "/chat", "blocked_regex": "BLOCKED"},
+    )
+    mock_resp = MagicMock()
+    mock_resp.status_code = 200
+    mock_resp.json.return_value = {"message": "BLOCKED: policy violation"}
+    mock_resp.raise_for_status = lambda: None
+    mock_resp.headers = {"content-type": "application/json"}
+    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_resp):
+        response = await target.send("attack payload")
+    assert response.blocked is True
