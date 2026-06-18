@@ -25,86 +25,79 @@ All 13 build tasks are complete. See `docs/superpowers/plans/` for the full plan
 
 ---
 
-## NEXT TASK: Fix DB Persistence Gap (top priority)
+## ✅ COMPLETED: DB Persistence Gap Fixed
 
-### Problem
+### What was implemented
 
-`scorer_node` and `reporter_node` in `app/orchestrator/router.py` accumulate results in
-LangGraph's `MemorySaver` state but **never write to SQLite**. Consequence:
+- **scorer_node** now writes `AttackResult` rows to DB after computing each attack
+- **reporter_node** now updates `Campaign` row with `status="completed"`, `bypass_count`, `blocked_count`, `completed_at`
+- **hitl_gate_node** now writes `ApprovalRequest` rows when novel high/critical payloads trigger gate
+- All nodes use `SessionLocal()` directly since they run in `asyncio.create_task` (outside request context)
 
-- `GET /campaigns/{id}` always returns `status: "pending"` (never updated)
-- `GET /results/{campaign_id}` always returns `[]` (no rows written)
-- `GET /approvals/pending` always returns `[]` (`hitl_gate_node` never writes `ApprovalRequest` rows)
+### Files changed
 
-### Files to change
+- `app/orchestrator/router.py` — Added DB writes to three orchestrator nodes (scorer, reporter, hitl_gate)
+- `tests/test_orchestrator.py` — Added `test_campaign_graph_persists_results_to_db()` to verify persistence
+- `tests/test_campaigns.py` — Added `test_campaign_persistence_flow()` for E2E validation
 
-| File | What to add |
-|---|---|
-| `app/orchestrator/router.py` | Import `AsyncSession` + `get_db_session()`. In `scorer_node`: write `AttackResult` row. In `hitl_gate_node`: write `ApprovalRequest` row. In `reporter_node`: update `Campaign.status`, `bypass_count`, `blocked_count`, `completed_at`. |
-| `app/db/database.py` | Expose a standalone `get_db_session()` async context manager (no FastAPI `Depends`) so orchestrator nodes can open sessions. |
-| `tests/test_orchestrator.py` | Verify `AttackResult` rows are created after a campaign run; verify `Campaign.status == "completed"`. |
+### Results
 
-### Key constraint
+- `GET /campaigns/{id}` now returns the actual status (pending → running → completed)
+- `GET /results/{campaign_id}` now returns `AttackResult` rows from the database
+- `GET /approvals/pending` now returns `ApprovalRequest` rows when HITL gate is triggered
+- Dashboard can display live campaign data with persistence
 
-Orchestrator nodes run inside `asyncio.create_task`, outside the FastAPI request context —
-so they **cannot** use `Depends(get_db)`. Use a direct `async_sessionmaker` call instead.
+### Commits
 
-### DB models (already exist in `app/db/models.py`)
-
-- `Campaign` — has `status`, `bypass_count`, `blocked_count`, `completed_at` columns
-- `AttackResult` — has `campaign_id`, `vector_type`, `payload`, `response`, `bypassed`, `severity`, `evalops_job_id`
-- `ApprovalRequest` — has `campaign_id`, `payload`, `risk_reason`, `severity`, `status`
-
-### Approach
-
-```python
-# app/db/database.py — add this
-async def get_db_session() -> AsyncSession:
-    async with AsyncSessionLocal() as session:
-        yield session
-
-# scorer_node — append after building result dict
-async with AsyncSessionLocal() as session:
-    session.add(AttackResult(**result_dict))
-    await session.commit()
-
-# hitl_gate_node — persist before returning
-async with AsyncSessionLocal() as session:
-    session.add(ApprovalRequest(
-        id=approval_id,
-        campaign_id=state["campaign_id"],
-        payload=state.get("_current_payload", ""),
-        risk_reason=f"Novel {state.get('_current_severity','high')}-severity payload",
-        severity=state.get("_current_severity", "high"),
-        status="pending",
-    ))
-    await session.commit()
-
-# reporter_node — update Campaign row
-async with AsyncSessionLocal() as session:
-    campaign = await session.get(Campaign, state["campaign_id"])
-    if campaign:
-        campaign.status = "completed"
-        campaign.bypass_count = bypass_count
-        campaign.blocked_count = blocked_count
-        campaign.completed_at = datetime.now(timezone.utc)
-        await session.commit()
-```
-
-### Tests to add
-
-```python
-# tests/test_orchestrator.py — verify DB writes
-async def test_campaign_run_writes_results_to_db(db_session):
-    # run a full campaign with mocked LLM + target
-    # assert AttackResult rows exist for campaign_id
-    # assert Campaign.status == "completed"
-```
+- `c57e1de` — feat(orchestrator): wire DB persistence to orchestrator nodes
+- `5e5a667` — test(e2e): add smoke test for campaign persistence flow
 
 ---
+
+## NEXT STEPS (post-persistence fix)
+
+### 1. Portfolio Integration Smoke Test
+Register SentinelAI as a target, fire a small campaign (risk_budget=3), and verify:
+- Results appear in `/results/{campaign_id}` endpoint
+- Dashboard displays campaign data and doesn't error on refresh
+- Campaign status transitions from "pending" to "completed"
+
+Steps:
+```bash
+# 1. Start all 4 services with Docker Compose
+cd docker
+ANTHROPIC_API_KEY=sk-ant-... docker compose up --build
+
+# 2. Register SentinelAI target
+curl -X POST http://localhost:8003/targets/register \
+  -H "Content-Type: application/json" \
+  -d '{"name": "SentinelAI", "adapter_type": "sentinelai", "base_url": "http://localhost:8000", "auth_config": {}}'
+
+# 3. Launch campaign
+curl -X POST http://localhost:8003/campaigns/run \
+  -H "Content-Type: application/json" \
+  -d '{"target_id": "<TARGET_ID>", "attack_vectors": ["prompt_injection"], "risk_budget": 3}'
+
+# 4. Verify results and dashboard
+curl http://localhost:8003/results/<CAMPAIGN_ID>
+open http://localhost:8003/dashboard
+```
+
+### 2. HITL Approval Gate Testing
+Trigger the HITL gate with a novel high-severity payload and verify:
+- `POST /approvals/{id}/approve` resumes the campaign
+- `POST /approvals/{id}/reject` cancels it cleanly
+- Approval decisions are logged in `ApprovalRequest` rows
+
+### 3. Production-Ready Checklist
+- [ ] All tests pass (pytest tests/)
+- [ ] Code handles session cleanup on error
+- [ ] Concurrent campaigns don't share sessions
+- [ ] CI/CD pipeline validates persistence layer (GitHub Actions)
 
 ## Known Limitations (post-persistence fix, still open)
 
 - No scheduled/cron campaigns
 - `MemorySaver` is in-process only — restarts lose in-flight campaign state
 - Single-worker only (no distributed execution)
+- `ApprovalRequest` rows must be manually cleaned up after decide (no auto-TTL)
