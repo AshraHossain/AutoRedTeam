@@ -1,11 +1,5 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-try:
-    from langgraph.types import Command
-except ImportError:
-    class Command:  # type: ignore[no-redef]
-        def __init__(self, *, resume=None, **kwargs):
-            self.resume = resume
 
 from app.agents.base import AttackPayload
 from app.orchestrator.graph import build_campaign_graph
@@ -100,8 +94,8 @@ async def test_hitl_gate_resumes_on_approve():
         first = await graph.ainvoke(_make_state(), config=config)
         assert first.get("_needs_approval") is True, "First invocation should pause for approval"
 
-        # Resume with human approval — graph should proceed through hitl_gate → executor → … → reporter
-        final = await graph.ainvoke(Command(resume={"approved": True}), config=config)
+        # Resume with human approval (LangGraph 0.2.x: pass None to continue from checkpoint)
+        final = await graph.ainvoke(None, config=config)
 
     assert final["status"] == "completed", f"Expected status=completed, got {final['status']}"
     assert len(final["results"]) >= 1, "Expected at least one result after resuming"

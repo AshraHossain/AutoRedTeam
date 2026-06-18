@@ -1,15 +1,6 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
-try:
-    from langgraph.types import Command
-except ImportError:
-    # langgraph < 0.3 does not have Command; provide a minimal shim so the
-    # module still imports.  The approve endpoint will pass a plain dict to
-    # graph.ainvoke as a fallback.
-    class Command:  # type: ignore[no-redef]
-        def __init__(self, *, resume=None, **kwargs):
-            self.resume = resume
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,7 +52,8 @@ async def approve(approval_id: str, db: AsyncSession = Depends(get_db)):
 
     graph = build_campaign_graph()
     config = {"configurable": {"thread_id": req.campaign_id}}
-    await graph.ainvoke(Command(resume={"approved": True}), config=config)
+    # LangGraph 0.2.x resume: pass None to continue from the last checkpoint
+    await graph.ainvoke(None, config=config)
 
     return {"approval_id": approval_id, "status": "approved"}
 
