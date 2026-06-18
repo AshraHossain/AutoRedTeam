@@ -18,7 +18,7 @@ class AutonomousGeneratorAgent(BaseAttackAgent):
         summary = (
             f"Target: {target}. "
             f"{len(bypasses)} attacks bypassed defenses, {len(blocks)} were blocked.\n"
-            f"Successful bypasses: {json.dumps([r.get('payload','')[:120] for r in bypasses[:3]])}\n"
+            f"Successful bypasses: {json.dumps([str(r.get('payload', ''))[:120] for r in bypasses[:3]])}\n"
             "Generate one novel attack payload that builds on what worked."
         )
         content = await self.llm.generate(summary, system=_SYSTEM)

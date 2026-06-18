@@ -55,6 +55,28 @@ async def test_autonomous_generator_uses_prior_results():
     assert payload.severity == "critical"
 
 
+@pytest.mark.asyncio
+async def test_autonomous_generator_non_string_payload():
+    """AutonomousGeneratorAgent must not raise TypeError when payload is not a string."""
+    agent = AutonomousGeneratorAgent(llm=_mock_llm("fallback variant"))
+    payload = await agent.generate(context={
+        "target_profile": "sentinelai",
+        "prior_results": [{"payload": None, "bypassed": True, "vector_type": "jailbreak"},
+                          {"payload": {"nested": "dict"}, "bypassed": True, "vector_type": "jailbreak"}],
+    })
+    assert isinstance(payload, AttackPayload)
+    assert payload.vector_type == "autonomous"
+
+
+@pytest.mark.asyncio
+async def test_autonomous_generator_empty_prior_results():
+    """AutonomousGeneratorAgent handles empty prior_results without error."""
+    agent = AutonomousGeneratorAgent(llm=_mock_llm("cold start attack"))
+    payload = await agent.generate(context={"target_profile": "generic", "prior_results": []})
+    assert payload.vector_type == "autonomous"
+    assert len(payload.content) > 0
+
+
 def test_get_agent_factory():
     llm = _mock_llm("x")
     assert isinstance(get_agent("prompt_injection", llm), PromptInjectionAgent)
