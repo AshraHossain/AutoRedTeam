@@ -1,10 +1,9 @@
 import uuid
 import difflib
-from datetime import datetime
+from datetime import datetime, timezone
 
 from app.agents import get_agent
 from app.config import settings
-from app.db.database import get_db
 from app.integrations.evalops import EvalOpsClient
 from app.llm import get_llm_provider
 from app.orchestrator.state import CampaignState
@@ -89,6 +88,7 @@ async def scorer_node(state: CampaignState) -> dict:
     vector = state.get("_current_vector", "unknown")
 
     evalops = EvalOpsClient(base_url=settings.evalops_base_url)
+    # EvalOpsClient.score() catches all exceptions and returns None — campaign never blocks on EvalOps
     job_id = await evalops.score(
         payload=payload,
         response=response_body,
@@ -104,7 +104,7 @@ async def scorer_node(state: CampaignState) -> dict:
         "bypassed": bypassed,
         "severity": severity,
         "evalops_job_id": job_id,
-        "created_at": datetime.utcnow().isoformat(),
+        "created_at": datetime.now(timezone.utc).isoformat(),
     }
 
     new_results = state["results"] + [result]

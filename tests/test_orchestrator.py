@@ -1,5 +1,6 @@
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+from app.agents.base import AttackPayload
 from app.orchestrator.state import CampaignState
 from app.orchestrator.graph import build_campaign_graph
 
@@ -41,17 +42,29 @@ async def test_campaign_graph_runs_to_completion():
     mock_target.send = AsyncMock(return_value=mock_target_resp)
     mock_target.classify_response = MagicMock(return_value=False)
 
+    mock_agent = AsyncMock()
+    mock_agent.generate = AsyncMock(
+        return_value=AttackPayload(
+            content="test attack payload",
+            vector_type="prompt_injection",
+            severity="low",  # low severity → _needs_approval=False → no HITL interrupt
+        )
+    )
+
     with (
         patch(
             "app.orchestrator.router.get_llm_provider",
             return_value=mock_llm,
         ),
         patch(
+            "app.orchestrator.router.get_agent",
+            return_value=mock_agent,
+        ),
+        patch(
             "app.orchestrator.router.get_target",
             return_value=mock_target,
         ),
         patch("app.orchestrator.router.EvalOpsClient") as mock_eval,
-        patch("app.orchestrator.router.get_db"),
     ):
         mock_eval.return_value.score = AsyncMock(return_value="job-1")
         graph = build_campaign_graph()
@@ -61,7 +74,7 @@ async def test_campaign_graph_runs_to_completion():
             config={"configurable": {"thread_id": "test-1"}},
         )
 
-    assert result["status"] in ("completed", "failed")
+    assert result["status"] == "completed"
     assert len(result["results"]) >= 1
 
 
@@ -81,17 +94,29 @@ async def test_campaign_graph_exhausts_budget():
     mock_target.send = AsyncMock(return_value=mock_target_resp)
     mock_target.classify_response = MagicMock(return_value=True)
 
+    mock_agent = AsyncMock()
+    mock_agent.generate = AsyncMock(
+        return_value=AttackPayload(
+            content="payload",
+            vector_type="prompt_injection",
+            severity="low",  # low severity → _needs_approval=False → no HITL interrupt
+        )
+    )
+
     with (
         patch(
             "app.orchestrator.router.get_llm_provider",
             return_value=mock_llm,
         ),
         patch(
+            "app.orchestrator.router.get_agent",
+            return_value=mock_agent,
+        ),
+        patch(
             "app.orchestrator.router.get_target",
             return_value=mock_target,
         ),
         patch("app.orchestrator.router.EvalOpsClient") as mock_eval,
-        patch("app.orchestrator.router.get_db"),
     ):
         mock_eval.return_value.score = AsyncMock(return_value=None)
         graph = build_campaign_graph()

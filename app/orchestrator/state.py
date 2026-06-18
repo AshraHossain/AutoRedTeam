@@ -2,6 +2,7 @@ from typing import TypedDict
 
 
 class CampaignState(TypedDict):
+    # Persistent campaign state
     campaign_id: str
     target_id: str
     target_adapter_type: str
@@ -15,6 +16,13 @@ class CampaignState(TypedDict):
     status: str
     error: str | None
     prior_payloads: list[str]
-    # Ephemeral keys passed between nodes (not persisted to DB):
-    # _current_payload, _current_severity, _current_vector, _needs_approval,
-    # _approval_id, _last_response, _last_status_code, _last_bypassed, _last_latency_ms
+    # Ephemeral inter-node scratchpad (checkpointed by LangGraph, unset on initial state)
+    _current_payload: str
+    _current_severity: str
+    _current_vector: str
+    _needs_approval: bool
+    _approval_id: str | None
+    _last_response: str
+    _last_status_code: int
+    _last_bypassed: bool
+    _last_latency_ms: float
