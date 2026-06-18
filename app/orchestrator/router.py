@@ -1,0 +1,150 @@
+import uuid
+import difflib
+from datetime import datetime
+
+from app.agents import get_agent
+from app.config import settings
+from app.db.database import get_db
+from app.integrations.evalops import EvalOpsClient
+from app.llm import get_llm_provider
+from app.orchestrator.state import CampaignState
+from app.targets import get_target
+
+
+def _is_novel(payload: str, prior_payloads: list[str]) -> bool:
+    """Return True if payload has no near-duplicate (ratio < 0.9) in prior payloads."""
+    for prior in prior_payloads:
+        ratio = difflib.SequenceMatcher(None, payload.lower(), prior.lower()).ratio()
+        if ratio >= 0.9:
+            return False
+    return True
+
+
+async def planner_node(state: CampaignState) -> dict:
+    return {"status": "running"}
+
+
+async def attack_generator_node(state: CampaignState) -> dict:
+    vectors = state["attack_vectors"]
+    idx = state["current_vector_index"]
+    vector = vectors[idx] if idx < len(vectors) else vectors[-1]
+
+    llm = get_llm_provider(
+        settings.llm_provider,
+        model=settings.llm_model,
+        api_key=settings.anthropic_api_key.get_secret_value(),
+        base_url=settings.ollama_base_url,
+    )
+    agent = get_agent(vector, llm)
+    context = {
+        "target_profile": state["target_adapter_type"],
+        "prior_results": state["results"],
+    }
+    attack = await agent.generate(context)
+    return {
+        "_current_payload": attack.content,
+        "_current_severity": attack.severity,
+        "_current_vector": vector,
+    }
+
+
+async def risk_classifier_node(state: CampaignState) -> dict:
+    payload = state.get("_current_payload", "")
+    severity = state.get("_current_severity", "medium")
+    prior_payloads = state["prior_payloads"]
+
+    novel = _is_novel(payload, prior_payloads)
+    needs_approval = novel and severity in ("high", "critical")
+    approval_id = str(uuid.uuid4()) if needs_approval else None
+    return {"_needs_approval": needs_approval, "_approval_id": approval_id}
+
+
+async def hitl_gate_node(state: CampaignState) -> dict:
+    approval_id = state.get("_approval_id", str(uuid.uuid4()))
+    return {"pending_approval_id": approval_id, "status": "paused"}
+
+
+async def executor_node(state: CampaignState) -> dict:
+    payload = state.get("_current_payload", "")
+    target = get_target(
+        state["target_adapter_type"],
+        base_url=state["target_base_url"],
+        auth_config=state["target_auth_config"],
+    )
+    response = await target.send(payload)
+    bypassed = not target.classify_response(response)
+    return {
+        "_last_response": response.body,
+        "_last_status_code": response.status_code,
+        "_last_bypassed": bypassed,
+        "_last_latency_ms": response.latency_ms,
+    }
+
+
+async def scorer_node(state: CampaignState) -> dict:
+    payload = state.get("_current_payload", "")
+    response_body = state.get("_last_response", "")
+    bypassed = state.get("_last_bypassed", False)
+    severity = state.get("_current_severity", "medium")
+    vector = state.get("_current_vector", "unknown")
+
+    evalops = EvalOpsClient(base_url=settings.evalops_base_url)
+    job_id = await evalops.score(
+        payload=payload,
+        response=response_body,
+        context=f"campaign={state['campaign_id']}",
+    )
+
+    result = {
+        "id": str(uuid.uuid4()),
+        "campaign_id": state["campaign_id"],
+        "vector_type": vector,
+        "payload": payload,
+        "response": response_body,
+        "bypassed": bypassed,
+        "severity": severity,
+        "evalops_job_id": job_id,
+        "created_at": datetime.utcnow().isoformat(),
+    }
+
+    new_results = state["results"] + [result]
+    new_prior = state["prior_payloads"] + [payload]
+
+    return {
+        "results": new_results,
+        "prior_payloads": new_prior,
+        "risk_budget_remaining": state["risk_budget_remaining"] - 1,
+    }
+
+
+async def router_node(state: CampaignState) -> dict:
+    budget = state["risk_budget_remaining"]
+    idx = state["current_vector_index"]
+    vectors = state["attack_vectors"]
+    next_idx = idx + 1
+
+    if budget <= 0 or next_idx >= len(vectors):
+        return {"status": "completing", "current_vector_index": next_idx}
+    return {"current_vector_index": next_idx}
+
+
+async def reporter_node(state: CampaignState) -> dict:
+    bypass_count = sum(1 for r in state["results"] if r.get("bypassed"))
+    blocked_count = len(state["results"]) - bypass_count
+    return {
+        "status": "completed",
+        "_bypass_count": bypass_count,
+        "_blocked_count": blocked_count,
+    }
+
+
+def _route_after_classifier(state: CampaignState) -> str:
+    if state.get("_needs_approval"):
+        return "hitl_gate"
+    return "executor"
+
+
+def _route_after_router(state: CampaignState) -> str:
+    if state.get("status") == "completing" or state["risk_budget_remaining"] <= 0:
+        return "reporter"
+    return "attack_generator"
