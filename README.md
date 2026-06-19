@@ -165,14 +165,14 @@ APPROVAL_TIMEOUT_MINUTES=60
 pytest tests/ -v
 ```
 
-40 tests across: DB models, LLM providers, target adapters, attack agents, EvalOps client, LangGraph orchestrator, HITL pause/resume, campaigns API, approvals API, results/targets/health routes.
+42 tests across: DB models, LLM providers, target adapters, attack agents, EvalOps client, LangGraph orchestrator (incl. DB persistence), HITL pause/resume, campaigns API (incl. E2E persistence flow), approvals API, results/targets/health routes.
 
 ---
 
 ## Known Limitations
 
-- **Orchestrator results are in-memory only** — `scorer_node` and `reporter_node` accumulate results in LangGraph state but do not write `AttackResult` rows or update `Campaign.status` back to SQLite. `GET /results/{id}` returns empty until DB persistence is wired into the orchestrator nodes.
-- **ApprovalRequest rows** are not written by `hitl_gate_node` — the HITL flow works end-to-end in tests but `GET /approvals/pending` will always return `[]` in production until the node persists the request.
+- **`MemorySaver` is in-process only** — LangGraph checkpoints live in memory; a restart loses in-flight campaign state. Persisted `AttackResult`/`Campaign`/`ApprovalRequest` rows survive, but a paused HITL campaign cannot be resumed after a restart.
+- **Single-worker only** — campaigns run in `asyncio.create_task` within one process; there is no distributed/multi-worker execution.
 - **Scheduled campaigns** — manual trigger only; no cron support in this release.
 
 ---
@@ -191,7 +191,7 @@ app/
 ├── llm/                  BaseLLMProvider + Anthropic, Ollama
 ├── db/                   SQLAlchemy models + async engine
 └── dashboard/static/     Vanilla-JS live dashboard
-tests/                    40 pytest-asyncio tests
+tests/                    42 pytest-asyncio tests
 docker/                   Dockerfile + docker-compose.yml
 .github/workflows/        CI (lint + test)
 ```
