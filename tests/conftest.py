@@ -4,7 +4,7 @@ import pytest
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 
-from app.db.database import Base, create_tables
+from app.db.database import Base, engine, create_tables
 from app.db.models import *  # noqa: F401,F403 — registers all models with Base
 
 
@@ -13,9 +13,21 @@ TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 
 @pytest.fixture(autouse=True, scope="session")
 def _ensure_app_tables():
-    """Create the real app DB tables once per test session (idempotent)."""
+    """Reset the real app DB to a clean slate once per test session.
+
+    Several tests write to the app's file-based DB via SessionLocal (orchestrator
+    nodes and route handlers run outside the request-scoped db_session fixture).
+    Dropping and recreating all tables guarantees no rows leak across pytest runs
+    — e.g. a pending ApprovalRequest from a prior HITL test must not make
+    test_list_pending_approvals_empty fail.
+    """
+    async def _reset() -> None:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
+        await create_tables()
+
     loop = asyncio.new_event_loop()
-    loop.run_until_complete(create_tables())
+    loop.run_until_complete(_reset())
     loop.close()
 
 

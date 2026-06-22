@@ -16,6 +16,15 @@ from app.orchestrator.router import (
 )
 
 
+# Single process-wide checkpointer. The campaign is fired in campaigns.py and
+# later resumed in approvals.py — two separate build_campaign_graph() calls.
+# If each built its own MemorySaver, the resume (ainvoke(None)) would find no
+# checkpoint for the thread_id and raise EmptyInputError. Sharing one saver
+# keeps the paused HITL state reachable across requests within the process.
+# (Checkpoints are keyed by thread_id, so concurrent campaigns stay isolated.)
+_CHECKPOINTER = MemorySaver()
+
+
 def build_campaign_graph():
     builder = StateGraph(CampaignState)
 
@@ -46,5 +55,4 @@ def build_campaign_graph():
     )
     builder.add_edge("reporter", END)
 
-    checkpointer = MemorySaver()
-    return builder.compile(checkpointer=checkpointer, interrupt_before=["hitl_gate"])
+    return builder.compile(checkpointer=_CHECKPOINTER, interrupt_before=["hitl_gate"])

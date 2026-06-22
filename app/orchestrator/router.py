@@ -59,25 +59,34 @@ async def risk_classifier_node(state: CampaignState) -> dict:
     novel = _is_novel(payload, prior_payloads)
     needs_approval = novel and severity in ("high", "critical")
     approval_id = str(uuid.uuid4()) if needs_approval else None
+
+    # Write the ApprovalRequest row HERE, before the graph interrupts at hitl_gate.
+    # The graph is compiled with interrupt_before=["hitl_gate"], so hitl_gate_node
+    # does NOT run until a human approves — meaning a write there would never be
+    # visible to GET /approvals/pending, and the campaign could never be approved.
+    # This node runs before the interrupt, so the row exists at pause time.
+    if needs_approval:
+        async with SessionLocal() as session:
+            session.add(
+                ApprovalRequest(
+                    id=approval_id,
+                    campaign_id=state["campaign_id"],
+                    payload=payload,
+                    risk_reason=f"Novel {severity}-severity payload",
+                    severity=severity,
+                    status="pending",
+                )
+            )
+            await session.commit()
+
     return {"_needs_approval": needs_approval, "_approval_id": approval_id}
 
 
 async def hitl_gate_node(state: CampaignState) -> dict:
+    # Runs only AFTER a human approves (graph resumes past interrupt_before).
+    # The ApprovalRequest row was already written in risk_classifier_node and
+    # flipped to "approved" by the approvals route, so nothing to persist here.
     approval_id = state.get("_approval_id", str(uuid.uuid4()))
-
-    # Write ApprovalRequest to DB
-    async with SessionLocal() as session:
-        approval = ApprovalRequest(
-            id=approval_id,
-            campaign_id=state["campaign_id"],
-            payload=state.get("_current_payload", ""),
-            risk_reason=f"Novel {state.get('_current_severity', 'high')}-severity payload",
-            severity=state.get("_current_severity", "high"),
-            status="pending",
-        )
-        session.add(approval)
-        await session.commit()
-
     return {"pending_approval_id": approval_id, "status": "paused"}
 
 
