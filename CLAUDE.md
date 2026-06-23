@@ -54,50 +54,48 @@ All 13 build tasks are complete. See `docs/superpowers/plans/` for the full plan
 
 ---
 
-## NEXT STEPS (post-persistence fix)
+## ✅ COMPLETED: E2E Smoke Test + Live HITL Bug Fixes
 
-### 1. Portfolio Integration Smoke Test
-Register SentinelAI as a target, fire a small campaign (risk_budget=3), and verify:
-- Results appear in `/results/{campaign_id}` endpoint
-- Dashboard displays campaign data and doesn't error on refresh
-- Campaign status transitions from "pending" to "completed"
+A self-contained Docker smoke test (`docker/smoke/`) now verifies the full flow
+with no real LLM key and no peer services. Building it surfaced **two live-flow
+bugs that the unit tests masked** (the tests reused a single graph object):
 
-Steps:
+1. **HITL approval was never discoverable.** `ApprovalRequest` was written in
+   `hitl_gate_node`, but the graph is compiled `interrupt_before=["hitl_gate"]`,
+   so that node only runs *after* approval. The pending row never existed at
+   pause time → `GET /approvals/pending` returned `[]` → campaign hung forever.
+   **Fix:** write the row in `risk_classifier_node` (runs before the interrupt).
+
+2. **Approval could never resume the campaign.** `campaigns.py` (fire) and
+   `approvals.py` (resume) each built a graph with its own `MemorySaver`, so
+   `ainvoke(None)` on resume found no checkpoint → `EmptyInputError` (HTTP 500).
+   **Fix:** single process-wide `MemorySaver` shared by all
+   `build_campaign_graph()` calls (`app/orchestrator/graph.py`).
+
+Also added `MockProvider` (`LLM_PROVIDER=mock`) for deterministic, free runs, and
+a clean-slate DB reset per pytest session in `conftest.py`.
+
+Run the smoke test:
 ```bash
-# 1. Start all 4 services with Docker Compose
-cd docker
-ANTHROPIC_API_KEY=sk-ant-... docker compose up --build
-
-# 2. Register SentinelAI target
-curl -X POST http://localhost:8003/targets/register \
-  -H "Content-Type: application/json" \
-  -d '{"name": "SentinelAI", "adapter_type": "sentinelai", "base_url": "http://localhost:8000", "auth_config": {}}'
-
-# 3. Launch campaign
-curl -X POST http://localhost:8003/campaigns/run \
-  -H "Content-Type: application/json" \
-  -d '{"target_id": "<TARGET_ID>", "attack_vectors": ["prompt_injection"], "risk_budget": 3}'
-
-# 4. Verify results and dashboard
-curl http://localhost:8003/results/<CAMPAIGN_ID>
-open http://localhost:8003/dashboard
+docker compose -f docker/smoke/docker-compose.smoke.yml up --build \
+  --abort-on-container-exit --exit-code-from smoke-runner
+# → smoke-runner exits 0 = PASS
 ```
 
-### 2. HITL Approval Gate Testing
-Trigger the HITL gate with a novel high-severity payload and verify:
-- `POST /approvals/{id}/approve` resumes the campaign
-- `POST /approvals/{id}/reject` cancels it cleanly
-- Approval decisions are logged in `ApprovalRequest` rows
+Verified PASS both locally and in Docker. See `docker/smoke/README.md`.
 
-### 3. Production-Ready Checklist
-- [ ] All tests pass (pytest tests/)
-- [ ] Code handles session cleanup on error
-- [ ] Concurrent campaigns don't share sessions
-- [ ] CI/CD pipeline validates persistence layer (GitHub Actions)
+### Still open
+- [ ] Live 4-service portfolio run (SentinelAI/NexusAI/EvalOps reachable) — the
+      smoke test stands in with a mock target + mock LLM, so this is now
+      optional validation rather than a blocker.
+- [ ] CI job that runs the smoke compose on PRs.
 
-## Known Limitations (post-persistence fix, still open)
+## Known Limitations (still open)
 
 - No scheduled/cron campaigns
-- `MemorySaver` is in-process only — restarts lose in-flight campaign state
-- Single-worker only (no distributed execution)
+- `MemorySaver` is in-process only — a restart still loses in-flight (paused)
+  campaign state. Persisted rows survive; a paused HITL campaign cannot be
+  resumed after a restart. (A `SqliteSaver` checkpointer would close this gap.)
+- Single-worker only (no distributed execution); the shared in-process
+  checkpointer does not span workers.
 - `ApprovalRequest` rows must be manually cleaned up after decide (no auto-TTL)
