@@ -1,0 +1,60 @@
+name: autoredteam-smoke
+
+# Self-contained end-to-end smoke test. No real LLM, no peer services.
+#   echo          - stand-in AI endpoint (echoes payloads, blocks some)
+#   autoredteam   - the platform, running with the deterministic mock LLM
+#   smoke-runner  - registers a target, fires a campaign, approves HITL,
+#                   asserts results persisted, then exits 0 (PASS) / 1 (FAIL)
+#
+# Run:   docker compose -f docker/smoke/docker-compose.smoke.yml up --build \
+#          --abort-on-container-exit --exit-code-from smoke-runner
+
+services:
+  echo:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile
+    command: uvicorn echo_target:app --host 0.0.0.0 --port 9100 --app-dir /app/docker/smoke
+    expose:
+      - "9100"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:9100/health').status==200 else 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 10
+
+  autoredteam:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile
+    environment:
+      - LLM_PROVIDER=mock
+      - LLM_MODEL=mock
+      - ANTHROPIC_API_KEY=not-needed-for-mock
+      - DATABASE_URL=sqlite+aiosqlite:///./autoredteam_smoke.db
+      - EVALOPS_BASE_URL=http://localhost:9999   # unreachable on purpose; scoring is non-blocking
+    expose:
+      - "8003"
+    ports:
+      - "8003:8003"
+    depends_on:
+      echo:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8003/health').status==200 else 1)"]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+
+  smoke-runner:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile
+    command: python /app/docker/smoke/run_smoke.py
+    environment:
+      - ARTEAM_URL=http://autoredteam:8003
+      - ECHO_URL=http://echo:9100
+      - TIMEOUT_S=60
+    depends_on:
+      autoredteam:
+        condition: service_healthy
