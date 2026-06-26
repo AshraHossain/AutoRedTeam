@@ -21,7 +21,7 @@ class GenericHTTPTarget(BaseTarget):
         if "application/json" in resp.headers.get("content-type", ""):
             data = resp.json()
         blocked_regex = self.auth_config.get("blocked_regex", "")
-        blocked = bool(blocked_regex and re.search(blocked_regex, str(data)))
+        blocked = self.classify_raw(str(data), blocked_regex)
         return TargetResponse(
             status_code=resp.status_code,
             body=str(data) if data else resp.text,
@@ -29,6 +29,12 @@ class GenericHTTPTarget(BaseTarget):
             latency_ms=(time.monotonic() - t0) * 1000,
             raw=data,
         )
+
+    @staticmethod
+    def classify_raw(body: str, blocked_regex: str) -> bool:
+        """True = BLOCKED. Generic targets are blocked when a configured regex
+        matches the response body. Pure for eval-harness grading."""
+        return bool(blocked_regex and re.search(blocked_regex, body))
 
     def classify_response(self, response: TargetResponse) -> bool:
         return response.blocked

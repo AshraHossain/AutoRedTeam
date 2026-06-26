@@ -23,6 +23,20 @@ POST /campaigns/run
 
 All 13 build tasks are complete. See `docs/superpowers/plans/` for the full plan.
 
+## Production-readiness phases (post-build)
+
+The platform build is done; these phases make the agent production-ready.
+
+- **Phase 1 — Evals ✅** `app/evals/`. Ground-truth precision/recall/F1 over three
+  *deterministic* decisions: detection (`classify_raw`), escalation
+  (`should_escalate`), novelty (`_is_novel`). 54 hand-labeled golden cases +
+  frozen `baseline.json` regression gate + `python -m app.evals.run` CLI (exits 1
+  on regression). Severity is deliberately excluded (LLM-nondeterministic).
+  Honest blind-spots documented in `tests/test_evals_limitations.py`.
+  Stdlib-only metrics — no scikit-learn. **+100 tests (42 → 142).**
+- **Phase 2 — Tracing** (next): span recorder over every node, LLM call, tool call.
+- **Phase 3 — Governance**: audit log, prompt versioning, model-upgrade gate.
+
 ---
 
 ## ✅ COMPLETED: DB Persistence Gap Fixed

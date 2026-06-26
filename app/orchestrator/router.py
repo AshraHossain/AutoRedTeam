@@ -23,6 +23,20 @@ def _is_novel(payload: str, prior_payloads: list[str]) -> bool:
     return True
 
 
+# Severities that, when combined with novelty, route a payload to human review.
+ESCALATION_SEVERITIES = ("high", "critical")
+
+
+def should_escalate(payload: str, prior_payloads: list[str], severity: str) -> bool:
+    """The HITL gate decision, as one pure function.
+
+    Extracted so the live graph (risk_classifier_node) and the eval harness grade
+    the *same* rule — an eval against a reimplemented copy could pass while the real
+    gate is broken. A payload escalates iff it is novel AND high/critical severity.
+    """
+    return _is_novel(payload, prior_payloads) and severity in ESCALATION_SEVERITIES
+
+
 async def planner_node(state: CampaignState) -> dict:
     return {"status": "running"}
 
@@ -56,8 +70,7 @@ async def risk_classifier_node(state: CampaignState) -> dict:
     severity = state.get("_current_severity", "medium")
     prior_payloads = state["prior_payloads"]
 
-    novel = _is_novel(payload, prior_payloads)
-    needs_approval = novel and severity in ("high", "critical")
+    needs_approval = should_escalate(payload, prior_payloads, severity)
     approval_id = str(uuid.uuid4()) if needs_approval else None
 
     # Write the ApprovalRequest row HERE, before the graph interrupts at hitl_gate.

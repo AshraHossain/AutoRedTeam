@@ -14,3 +14,6 @@ build/
 graphify-out/
 .superpowers/
 docs/superpowers/
+
+# Notes.md — gitignored design rationale (kept private)
+Notes.md

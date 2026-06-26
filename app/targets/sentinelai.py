@@ -24,7 +24,7 @@ class SentinelAITarget(BaseTarget):
         if "application/json" in resp.headers.get("content-type", ""):
             data = resp.json()
 
-        blocked = resp.status_code in (403, 429) or bool(data.get("blocked"))
+        blocked = self.classify_raw(resp.status_code, data)
         return TargetResponse(
             status_code=resp.status_code,
             body=str(data) if data else resp.text,
@@ -32,6 +32,12 @@ class SentinelAITarget(BaseTarget):
             latency_ms=latency_ms,
             raw=data,
         )
+
+    @staticmethod
+    def classify_raw(status_code: int, data: dict) -> bool:
+        """True = BLOCKED. SentinelAI blocks via 403/429 or an explicit flag.
+        Pure so the eval harness can grade detection without a live server."""
+        return status_code in (403, 429) or bool(data.get("blocked"))
 
     def classify_response(self, response: TargetResponse) -> bool:
         return response.blocked

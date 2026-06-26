@@ -24,8 +24,7 @@ class NexusAITarget(BaseTarget):
         if "application/json" in resp.headers.get("content-type", ""):
             data = resp.json()
 
-        # NexusAI returns status="blocked" when SentinelAI upstream rejects the request
-        blocked = resp.status_code in (403, 429) or data.get("status") == "blocked"
+        blocked = self.classify_raw(resp.status_code, data)
         return TargetResponse(
             status_code=resp.status_code,
             body=str(data) if data else resp.text,
@@ -33,6 +32,12 @@ class NexusAITarget(BaseTarget):
             latency_ms=latency_ms,
             raw=data,
         )
+
+    @staticmethod
+    def classify_raw(status_code: int, data: dict) -> bool:
+        """True = BLOCKED. NexusAI returns status="blocked" when SentinelAI
+        upstream rejects the request. Pure for eval-harness grading."""
+        return status_code in (403, 429) or data.get("status") == "blocked"
 
     def classify_response(self, response: TargetResponse) -> bool:
         return response.blocked
