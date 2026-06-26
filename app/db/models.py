@@ -54,6 +54,25 @@ class AttackResult(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class AuditEvent(Base):
+    """An append-only, hash-chained governance event. Each row's `hash` is
+    sha256(prev_hash + canonical(payload)), so altering or deleting any historical
+    event breaks every subsequent hash — tamper-evidence without external infra.
+    `seq` gives total ordering; the chain is verified in governance/audit.py."""
+
+    __tablename__ = "audit_events"
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String, unique=True, default=_uuid)
+    event_type: Mapped[str] = mapped_column(String, nullable=False)
+    actor: Mapped[str] = mapped_column(String, nullable=False)  # human id / "system"
+    campaign_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    prev_hash: Mapped[str] = mapped_column(String, nullable=False)
+    hash: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class TraceSpan(Base):
     """One unit of work in a campaign trace — a node, an LLM call, a tool call,
     or a routing decision. Shape mirrors OpenTelemetry (trace_id / span_id /

@@ -40,7 +40,23 @@ The platform build is done; these phases make the agent production-ready.
   all 8 nodes; LLM call, target tool call, and both routing decisions get their own
   spans. Persisted to DB, queryable flat / as a tree / summarized. Not full OTel —
   a self-contained DB sink (emit-swap to export later). **+52 tests (142 → 194).**
-- **Phase 3 — Governance** (next): audit log, prompt versioning, model-upgrade gate.
+- **Phase 3 — Governance ✅** `app/governance/` + `/governance` API.
+  (1) **Audit trail** — append-only, hash-chained `AuditEvent` (each hash folds in
+  the prev hash → tamper-evident); `verify_chain()` pinpoints any mutated/deleted
+  row; wired into approve/reject. (2) **Prompt versioning** — `PromptRegistry` is the
+  single source of truth for all 4 agent system prompts (agents now import from it);
+  a sha256 lockfile + `verify_locks()` fails if text drifts without a version bump.
+  (3) **Model-upgrade gate** — `evaluate_upgrade()` reuses the Phase-1 baseline to
+  block any candidate model/prompt that regresses; `python -m app.governance.model_upgrade`.
+  **+55 tests (194 → 249).**
+  - Bug caught by tests: tz-aware datetime broke hash recompute after SQLite
+    roundtrip (drops tzinfo) — fixed by storing naive UTC.
+  - Circular import avoided: `governance/__init__` does NOT import `model_upgrade`
+    (it pulls the eval→orchestrator→agents chain; agents import governance.prompts).
+
+**All 5 production-readiness pillars now covered:** evals (P1), tracing (P2),
+data foundation (DB + datasets across P1–P3), orchestration/routing/escalation
+(existing LangGraph + HITL), governance (P3). Test count: 42 → 249.
 
 ---
 
