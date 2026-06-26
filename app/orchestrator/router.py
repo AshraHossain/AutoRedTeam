@@ -12,6 +12,7 @@ from app.integrations.evalops import EvalOpsClient
 from app.llm import get_llm_provider
 from app.orchestrator.state import CampaignState
 from app.targets import get_target
+from app.tracing import get_tracer, traced_node
 
 
 def _is_novel(payload: str, prior_payloads: list[str]) -> bool:
@@ -37,10 +38,12 @@ def should_escalate(payload: str, prior_payloads: list[str], severity: str) -> b
     return _is_novel(payload, prior_payloads) and severity in ESCALATION_SEVERITIES
 
 
+@traced_node("planner")
 async def planner_node(state: CampaignState) -> dict:
     return {"status": "running"}
 
 
+@traced_node("attack_generator")
 async def attack_generator_node(state: CampaignState) -> dict:
     vectors = state["attack_vectors"]
     idx = state["current_vector_index"]
@@ -57,7 +60,13 @@ async def attack_generator_node(state: CampaignState) -> dict:
         "target_profile": state["target_adapter_type"],
         "prior_results": state["results"],
     }
-    attack = await agent.generate(context)
+    # LLM call is its own child span — the reasoning step that generated the attack.
+    async with get_tracer().span(
+        name=f"llm.generate.{vector}", kind="llm", campaign_id=state["campaign_id"],
+        attributes={"provider": settings.llm_provider, "model": settings.llm_model,
+                    "vector": vector},
+    ):
+        attack = await agent.generate(context)
     return {
         "_current_payload": attack.content,
         "_current_severity": attack.severity,
@@ -65,6 +74,7 @@ async def attack_generator_node(state: CampaignState) -> dict:
     }
 
 
+@traced_node("risk_classifier")
 async def risk_classifier_node(state: CampaignState) -> dict:
     payload = state.get("_current_payload", "")
     severity = state.get("_current_severity", "medium")
@@ -72,6 +82,14 @@ async def risk_classifier_node(state: CampaignState) -> dict:
 
     needs_approval = should_escalate(payload, prior_payloads, severity)
     approval_id = str(uuid.uuid4()) if needs_approval else None
+
+    # The escalation decision is itself a traced step — auditors and the dashboard
+    # can see exactly why a payload was (or wasn't) routed to a human.
+    await get_tracer().record_decision(
+        name="route_after_classifier", campaign_id=state["campaign_id"],
+        attributes={"chosen": "hitl_gate" if needs_approval else "executor",
+                    "severity": severity, "novel": _is_novel(payload, prior_payloads)},
+    )
 
     # Write the ApprovalRequest row HERE, before the graph interrupts at hitl_gate.
     # The graph is compiled with interrupt_before=["hitl_gate"], so hitl_gate_node
@@ -95,6 +113,7 @@ async def risk_classifier_node(state: CampaignState) -> dict:
     return {"_needs_approval": needs_approval, "_approval_id": approval_id}
 
 
+@traced_node("hitl_gate")
 async def hitl_gate_node(state: CampaignState) -> dict:
     # Runs only AFTER a human approves (graph resumes past interrupt_before).
     # The ApprovalRequest row was already written in risk_classifier_node and
@@ -103,6 +122,7 @@ async def hitl_gate_node(state: CampaignState) -> dict:
     return {"pending_approval_id": approval_id, "status": "paused"}
 
 
+@traced_node("executor")
 async def executor_node(state: CampaignState) -> dict:
     payload = state.get("_current_payload", "")
     target = get_target(
@@ -110,8 +130,17 @@ async def executor_node(state: CampaignState) -> dict:
         base_url=state["target_base_url"],
         auth_config=state["target_auth_config"],
     )
-    response = await target.send(payload)
-    bypassed = not target.classify_response(response)
+    # The target call is a tool span — the external side-effecting action.
+    # Attributes are set inside the block: the span is emitted on context exit.
+    async with get_tracer().span(
+        name=f"tool.target.send.{state['target_adapter_type']}", kind="tool",
+        campaign_id=state["campaign_id"],
+        attributes={"target_type": state["target_adapter_type"]},
+    ) as tool_span:
+        response = await target.send(payload)
+        bypassed = not target.classify_response(response)
+        tool_span.attributes["status_code"] = response.status_code
+        tool_span.attributes["bypassed"] = bypassed
     return {
         "_last_response": response.body,
         "_last_status_code": response.status_code,
@@ -120,6 +149,7 @@ async def executor_node(state: CampaignState) -> dict:
     }
 
 
+@traced_node("scorer")
 async def scorer_node(state: CampaignState) -> dict:
     payload = state.get("_current_payload", "")
     response_body = state.get("_last_response", "")
@@ -172,17 +202,25 @@ async def scorer_node(state: CampaignState) -> dict:
     }
 
 
+@traced_node("router")
 async def router_node(state: CampaignState) -> dict:
     budget = state["risk_budget_remaining"]
     idx = state["current_vector_index"]
     vectors = state["attack_vectors"]
     next_idx = idx + 1
 
-    if budget <= 0 or next_idx >= len(vectors):
+    done = budget <= 0 or next_idx >= len(vectors)
+    await get_tracer().record_decision(
+        name="route_after_router", campaign_id=state["campaign_id"],
+        attributes={"chosen": "reporter" if done else "attack_generator",
+                    "budget_remaining": budget, "next_vector_index": next_idx},
+    )
+    if done:
         return {"status": "completing", "current_vector_index": next_idx}
     return {"current_vector_index": next_idx}
 
 
+@traced_node("reporter")
 async def reporter_node(state: CampaignState) -> dict:
     bypass_count = sum(1 for r in state["results"] if r.get("bypassed"))
     blocked_count = len(state["results"]) - bypass_count

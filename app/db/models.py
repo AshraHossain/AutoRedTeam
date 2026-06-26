@@ -54,6 +54,28 @@ class AttackResult(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
 
+class TraceSpan(Base):
+    """One unit of work in a campaign trace — a node, an LLM call, a tool call,
+    or a routing decision. Shape mirrors OpenTelemetry (trace_id / span_id /
+    parent_span_id / attributes) so it can be exported to a real OTel backend
+    later without a schema change. trace_id == campaign_id for campaign traces."""
+
+    __tablename__ = "trace_spans"
+
+    span_id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
+    trace_id: Mapped[str] = mapped_column(String, nullable=False, index=True)
+    parent_span_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    campaign_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    kind: Mapped[str] = mapped_column(String, nullable=False)  # node | llm | tool | decision
+    status: Mapped[str] = mapped_column(String, default="ok")  # ok | error
+    start_time: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    end_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    duration_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    attributes: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class ApprovalRequest(Base):
     __tablename__ = "approval_requests"
 

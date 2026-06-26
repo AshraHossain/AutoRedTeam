@@ -34,8 +34,13 @@ The platform build is done; these phases make the agent production-ready.
   on regression). Severity is deliberately excluded (LLM-nondeterministic).
   Honest blind-spots documented in `tests/test_evals_limitations.py`.
   Stdlib-only metrics — no scikit-learn. **+100 tests (42 → 142).**
-- **Phase 2 — Tracing** (next): span recorder over every node, LLM call, tool call.
-- **Phase 3 — Governance**: audit log, prompt versioning, model-upgrade gate.
+- **Phase 2 — Tracing ✅** `app/tracing/` + `TraceSpan` model + `/traces` API.
+  OTel-shaped async span recorder (trace_id/span_id/parent_span_id/attributes),
+  contextvar-based parent propagation (concurrency-safe). `@traced_node` decorates
+  all 8 nodes; LLM call, target tool call, and both routing decisions get their own
+  spans. Persisted to DB, queryable flat / as a tree / summarized. Not full OTel —
+  a self-contained DB sink (emit-swap to export later). **+52 tests (142 → 194).**
+- **Phase 3 — Governance** (next): audit log, prompt versioning, model-upgrade gate.
 
 ---
 

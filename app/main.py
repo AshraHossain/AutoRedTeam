@@ -5,7 +5,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 import os
 
-from app.api.routes import campaigns, approvals, results, targets, health
+from app.api.routes import campaigns, approvals, results, targets, health, traces
 from app.db.database import create_tables
 
 
@@ -20,6 +20,7 @@ app = FastAPI(title="AutoRedTeam", version="1.0.0", lifespan=lifespan)
 app.include_router(campaigns.router, prefix="/campaigns", tags=["campaigns"])
 app.include_router(approvals.router, prefix="/approvals", tags=["approvals"])
 app.include_router(results.router, prefix="/results", tags=["results"])
+app.include_router(traces.router, prefix="/traces", tags=["traces"])
 app.include_router(targets.router, prefix="/targets", tags=["targets"])
 app.include_router(health.router, tags=["health"])
 
