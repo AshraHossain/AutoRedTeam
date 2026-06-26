@@ -43,6 +43,20 @@
   .finding { font-size: 12px; font-family: monospace; line-height: 2; }
   .finding.bypass { color: #ef4444; } .finding.blocked { color: #4ade80; }
   .empty { color: #475569; font-size: 13px; padding: 12px 0; }
+  .campaign.clickable { cursor: pointer; }
+  .campaign.clickable:hover { filter: brightness(1.25); }
+  .chip { font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 10px; margin-left: 6px; }
+  .chip.ok { background: rgba(74,222,128,.15); color: #4ade80; }
+  .chip.bad { background: rgba(239,68,68,.15); color: #ef4444; }
+  .span { font-family: monospace; font-size: 11px; line-height: 1.9; white-space: nowrap; }
+  .span .kind { display: inline-block; width: 64px; font-size: 9px; text-transform: uppercase; letter-spacing: .04em; }
+  .span .kind.node { color: #a5b4fc; } .span .kind.llm { color: #fde68a; }
+  .span .kind.tool { color: #6ee7b7; } .span .kind.decision { color: #f0abfc; }
+  .span .dur { color: #475569; }
+  .span.err .name { color: #ef4444; }
+  .prompt-row, .audit-row { font-size: 11px; font-family: monospace; line-height: 1.8; color: #94a3b8; }
+  .prompt-row .ver { color: #a5b4fc; } .prompt-row .hash { color: #475569; }
+  .audit-row .evt { color: #fde68a; } .audit-row .actor { color: #6ee7b7; }
 </style>
 </head>
 <body>
@@ -69,6 +83,19 @@
     <div id="approvals-list"><div class="empty">No pending approvals.</div></div>
     <div class="panel-title" style="margin-top:20px">Recent Findings</div>
     <div id="findings-list"><div class="empty">No results yet.</div></div>
+  </div>
+</div>
+
+<div class="main" style="border-top:1px solid #334155">
+  <div class="panel">
+    <div class="panel-title">Campaign Trace <span id="trace-target" style="color:#475569;text-transform:none;letter-spacing:0">— click a campaign</span></div>
+    <div id="trace-view"><div class="empty">Select a campaign to view its execution trace (nodes, LLM calls, tool calls, decisions).</div></div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">Governance — Prompt Registry <span id="lock-chip"></span></div>
+    <div id="prompts-list"><div class="empty">-</div></div>
+    <div class="panel-title" style="margin-top:20px">Governance — Audit Trail <span id="audit-chip"></span></div>
+    <div id="audit-list"><div class="empty">No audit events yet.</div></div>
   </div>
 </div>
 
@@ -117,7 +144,7 @@ async function refresh() {
   } else {
     cl.innerHTML = campaigns.slice(0, 8).map(function(c) {
       const sev = c.risk_level || 'medium';
-      return '<div class="campaign ' + sev + '">'
+      return '<div class="campaign clickable ' + sev + '" onclick="loadTrace(\'' + c.id + '\')">'
         + '<div class="dot ' + sev + '"></div>'
         + '<div class="info">'
         + '<div class="title">' + (c.target_id || 'Unknown') + ' - ' + ((c.attack_vectors || []).join(', ')) + '</div>'
@@ -157,11 +184,82 @@ async function refresh() {
     }).join('');
   }
 
+  refreshGovernance();
   document.getElementById('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
 }
 
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>]/g, function(ch) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[ch];
+  });
+}
+
+function renderSpans(nodes, depth) {
+  return (nodes || []).map(function(s) {
+    const dur = s.duration_ms != null ? s.duration_ms.toFixed(1) + 'ms' : '';
+    const pad = '&nbsp;&nbsp;&nbsp;&nbsp;'.repeat(depth);
+    const errCls = s.status === 'error' ? ' err' : '';
+    const extra = s.attributes && s.attributes.chosen ? ' → ' + esc(s.attributes.chosen) : '';
+    return '<div class="span' + errCls + '">' + pad
+      + '<span class="kind ' + esc(s.kind) + '">' + esc(s.kind) + '</span> '
+      + '<span class="name">' + esc(s.name) + extra + '</span> '
+      + '<span class="dur">' + dur + '</span></div>'
+      + renderSpans(s.children, depth + 1);
+  }).join('');
+}
+
+var currentTrace = null;
+async function loadTrace(id) {
+  currentTrace = id;
+  document.getElementById('trace-target').textContent = '— ' + id.slice(0, 8) + '...';
+  const tree = await fetchJSON('/traces/' + id + '/tree');
+  const tv = document.getElementById('trace-view');
+  if (!tree || !tree.length) {
+    tv.innerHTML = '<div class="empty">No spans recorded for this campaign yet.</div>';
+  } else {
+    tv.innerHTML = renderSpans(tree, 0);
+  }
+}
+
+async function refreshGovernance() {
+  const [prompts, audit, verify] = await Promise.all([
+    fetchJSON('/governance/prompts'),
+    fetchJSON('/governance/audit'),
+    fetchJSON('/governance/audit/verify'),
+  ]);
+
+  const lockChip = document.getElementById('lock-chip');
+  const pl = document.getElementById('prompts-list');
+  if (prompts) {
+    lockChip.className = 'chip ' + (prompts.locked ? 'ok' : 'bad');
+    lockChip.textContent = prompts.locked ? 'LOCKED' : 'DRIFT';
+    pl.innerHTML = prompts.prompts.map(function(p) {
+      return '<div class="prompt-row">' + esc(p.name)
+        + ' <span class="ver">v' + esc(p.version) + '</span>'
+        + ' <span class="hash">' + esc(p.sha256.slice(0, 12)) + '</span></div>';
+    }).join('');
+  }
+
+  const auditChip = document.getElementById('audit-chip');
+  if (verify) {
+    auditChip.className = 'chip ' + (verify.valid ? 'ok' : 'bad');
+    auditChip.textContent = verify.valid ? 'CHAIN VALID' : 'TAMPERED';
+  }
+  const aEl = document.getElementById('audit-list');
+  if (audit && audit.length) {
+    aEl.innerHTML = audit.slice(-8).reverse().map(function(e) {
+      return '<div class="audit-row">#' + e.seq + ' '
+        + '<span class="evt">' + esc(e.event_type) + '</span> by '
+        + '<span class="actor">' + esc(e.actor) + '</span> '
+        + esc((e.campaign_id || '').slice(0, 8)) + '</div>';
+    }).join('');
+  } else {
+    aEl.innerHTML = '<div class="empty">No audit events yet.</div>';
+  }
+}
+
 refresh();
-setInterval(refresh, 5000);
+setInterval(function() { refresh(); if (currentTrace) loadTrace(currentTrace); }, 5000);
 </script>
 </body>
 </html>
