@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
 
     database_url: str = "sqlite+aiosqlite:///./autoredteam.db"
+    # LangGraph checkpoints persist here so paused HITL campaigns survive restarts.
+    checkpoint_db_path: str = "./autoredteam_checkpoints.db"
 
     evalops_base_url: str = "http://localhost:8002"
     sentinelai_base_url: str = "http://localhost:8000"

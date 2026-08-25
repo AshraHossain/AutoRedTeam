@@ -51,7 +51,7 @@ async def test_hitl_gate_pauses_on_novel_high_risk():
         patch("app.orchestrator.router.get_target"),
         patch("app.orchestrator.router.EvalOpsClient"),
     ):
-        graph = build_campaign_graph()
+        graph = await build_campaign_graph()
         config = {"configurable": {"thread_id": "hitl-test-1"}}
         result = await graph.ainvoke(_make_state(), config=config)
         snapshot = await graph.aget_state(config)
@@ -87,7 +87,7 @@ async def test_hitl_gate_resumes_on_approve():
         patch("app.orchestrator.router.EvalOpsClient") as mock_eval,
     ):
         mock_eval.return_value.score = AsyncMock(return_value="job-x")
-        graph = build_campaign_graph()
+        graph = await build_campaign_graph()
         config = {"configurable": {"thread_id": "hitl-test-2"}}
 
         # First invocation — graph generates payload and pauses before hitl_gate

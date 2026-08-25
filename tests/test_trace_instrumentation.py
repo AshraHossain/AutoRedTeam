@@ -51,7 +51,7 @@ async def _run_campaign(campaign_id: str) -> None:
         patch("app.orchestrator.router.EvalOpsClient") as mock_eval,
     ):
         mock_eval.return_value.score = AsyncMock(return_value=None)
-        graph = build_campaign_graph()
+        graph = await build_campaign_graph()
         await graph.ainvoke(_make_state(campaign_id=campaign_id),
                             config={"configurable": {"thread_id": campaign_id}})
 

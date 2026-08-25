@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.database import get_db
 from app.db.models import Campaign, Target
-from app.orchestrator.graph import build_campaign_graph
+from app.orchestrator.graph import build_campaign_graph, checkpoint_saver
 from app.orchestrator.state import CampaignState
 
 router = APIRouter()
@@ -22,10 +22,11 @@ class RunCampaignRequest(BaseModel):
 
 
 async def _run_campaign(campaign_id: str, state: CampaignState) -> None:
-    graph = build_campaign_graph()
     config = {"configurable": {"thread_id": campaign_id}}
     try:
-        await graph.ainvoke(state, config=config)
+        async with checkpoint_saver() as cp:
+            graph = await build_campaign_graph(cp)
+            await graph.ainvoke(state, config=config)
     except Exception:
         pass
 

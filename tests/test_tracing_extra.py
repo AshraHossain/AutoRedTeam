@@ -156,7 +156,7 @@ async def test_hitl_campaign_classifier_decision_is_hitl_gate():
         patch("app.orchestrator.router.get_target"),
         patch("app.orchestrator.router.EvalOpsClient"),
     ):
-        graph = build_campaign_graph()
+        graph = await build_campaign_graph()
         cfg = {"configurable": {"thread_id": "trace-hitl-1"}}
         await graph.ainvoke(_state(campaign_id="trace-hitl-1",
                                    attack_vectors=["jailbreak"]), config=cfg)
@@ -180,7 +180,7 @@ async def test_hitl_campaign_has_no_executor_span_while_paused():
         patch("app.orchestrator.router.get_target"),
         patch("app.orchestrator.router.EvalOpsClient"),
     ):
-        graph = build_campaign_graph()
+        graph = await build_campaign_graph()
         cfg = {"configurable": {"thread_id": "trace-hitl-2"}}
         await graph.ainvoke(_state(campaign_id="trace-hitl-2",
                                    attack_vectors=["jailbreak"]), config=cfg)
@@ -205,7 +205,7 @@ async def test_multi_vector_campaign_has_multiple_generator_spans():
         patch("app.orchestrator.router.EvalOpsClient") as me,
     ):
         me.return_value.score = AsyncMock(return_value=None)
-        graph = build_campaign_graph()
+        graph = await build_campaign_graph()
         cfg = {"configurable": {"thread_id": "trace-multi-1"}}
         await graph.ainvoke(
             _state(campaign_id="trace-multi-1",
@@ -233,7 +233,7 @@ async def test_blocked_target_tool_span_records_not_bypassed():
         patch("app.orchestrator.router.EvalOpsClient") as me,
     ):
         me.return_value.score = AsyncMock(return_value=None)
-        graph = build_campaign_graph()
+        graph = await build_campaign_graph()
         cfg = {"configurable": {"thread_id": "trace-blocked-1"}}
         await graph.ainvoke(_state(campaign_id="trace-blocked-1"), config=cfg)
     spans = await _spans_for("trace-blocked-1")
@@ -257,7 +257,7 @@ async def test_clean_campaign_all_node_spans_ok():
         patch("app.orchestrator.router.EvalOpsClient") as me,
     ):
         me.return_value.score = AsyncMock(return_value=None)
-        graph = build_campaign_graph()
+        graph = await build_campaign_graph()
         cfg = {"configurable": {"thread_id": "trace-clean-1"}}
         await graph.ainvoke(_state(campaign_id="trace-clean-1"), config=cfg)
     spans = await _spans_for("trace-clean-1")

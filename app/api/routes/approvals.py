@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.database import get_db
 from app.db.models import ApprovalRequest, Campaign
 from app.governance.audit import record_event
-from app.orchestrator.graph import build_campaign_graph
+from app.orchestrator.graph import build_campaign_graph, checkpoint_saver
 
 router = APIRouter()
 
@@ -59,10 +59,13 @@ async def approve(approval_id: str, db: AsyncSession = Depends(get_db)):
                  "risk_reason": req.risk_reason},
     )
 
-    graph = build_campaign_graph()
     config = {"configurable": {"thread_id": req.campaign_id}}
-    # LangGraph 0.2.x resume: pass None to continue from the last checkpoint
-    await graph.ainvoke(None, config=config)
+    # LangGraph 0.2.x resume: pass None to continue from the last checkpoint.
+    # The checkpoint is read from the SQLite file, so this resumes correctly even
+    # if the service restarted while the campaign was paused for approval.
+    async with checkpoint_saver() as cp:
+        graph = await build_campaign_graph(cp)
+        await graph.ainvoke(None, config=config)
 
     return {"approval_id": approval_id, "status": "approved"}
 
