@@ -1,9 +1,23 @@
 # AutoRedTeam — Project Context
 
+## Framework conventions
+
+This repo follows the SuperClaude Framework structure:
+
+- **`PLANNING.md`** — architecture summary, module map, extension points, status.
+  Quick-orientation entry point.
+- **`TASK.md`** — in-progress work and backlog. Source of truth for module
+  status is `PLANNING.md`'s "Status" checklist.
+- **`plugins/README.md`** — the attack-agent-as-plugin contract
+  (documentation only; agents themselves live in `app/agents/`).
+- Dependency management is **UV-based** (`pyproject.toml` + `uv.lock`) — use
+  `uv sync` / `uv run`, not raw `pip install` + `python`, for anything you
+  expect to be reproducible.
+
 ## Stack
 
 - **FastAPI 0.115** — `asynccontextmanager` lifespan, `ASGITransport` for tests
-- **LangGraph 0.2.28** — 8-node campaign graph, `MemorySaver`, `interrupt_before=["hitl_gate"]`
+- **LangGraph 0.2.28** — 8-node campaign graph, `AsyncSqliteSaver` (durable, per-request; `MemorySaver` fallback when no checkpointer is passed), `interrupt_before=["hitl_gate"]`
 - **LangGraph resume API** — `graph.ainvoke(None, config=config)` (NOT `Command(resume=...)` — that requires ≥ 0.3)
 - **SQLAlchemy 2.0 async** — `Mapped[T]`, `mapped_column`, `create_async_engine`
 - **Anthropic** `claude-sonnet-4-6` as attacker LLM; `settings.anthropic_api_key` is `SecretStr` → call `.get_secret_value()`

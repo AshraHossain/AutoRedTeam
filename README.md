@@ -24,14 +24,33 @@ AutoRedTeam generates adversarial prompts across four attack vectors, routes nov
 
 ---
 
-## Quick Start
+## Framework
+
+AutoRedTeam follows the **SuperClaude Framework** structure for
+AI-agent-assisted development: [`PLANNING.md`](PLANNING.md) is the
+quick-orientation entry point (architecture summary, module map, extension
+points), [`TASK.md`](TASK.md) tracks in-progress work and the backlog, and
+[`plugins/README.md`](plugins/README.md) documents the
+attack-agent-as-plugin contract. `CLAUDE.md` carries the agent-facing
+conventions for anyone — human or Claude Code — working in this repo.
+Dependency management is UV-based (`pyproject.toml` + `uv.lock`).
+
+## Getting Started
 
 ```bash
 git clone <repo-url>
 cd AutoRedTeam
+uv sync --extra dev                              # installs runtime + pytest/ruff/black/mypy
+cp .env.example .env                             # set ANTHROPIC_API_KEY and peer service URLs
+uv run uvicorn app.main:app --port 8003 --reload
+```
+
+Prefer plain `pip`? `requirements.txt` still works:
+
+```bash
 python -m venv .venv && .venv/Scripts/activate   # Windows
 pip install -r requirements.txt
-cp .env.example .env              # set ANTHROPIC_API_KEY and peer service URLs
+cp .env.example .env
 uvicorn app.main:app --port 8003 --reload
 ```
 
@@ -129,10 +148,10 @@ POST /campaigns/run
                                           │ router              │
                                           │ reporter            │
                                           └─────────────────────┘
-                                              MemorySaver checkpoint
+                                    AsyncSqliteSaver checkpoint (durable)
 ```
 
-The graph is compiled with `interrupt_before=["hitl_gate"]`. When the risk classifier flags a novel high/critical payload, the graph suspends at that node and writes a `pending_approval_id` to state. `POST /approvals/{id}/approve` calls `graph.ainvoke(None, config)` to resume from the checkpoint.
+The graph is compiled with `interrupt_before=["hitl_gate"]`. When the risk classifier flags a novel high/critical payload, the graph suspends at that node and writes a `pending_approval_id` to state. `POST /approvals/{id}/approve` calls `graph.ainvoke(None, config)` to resume from the checkpoint — persisted to a SQLite file, so a paused campaign resumes correctly even after a service restart.
 
 **LLM providers:** `app/llm/` — `AnthropicProvider` (default) and `OllamaProvider`, selected via `LLM_PROVIDER` env var.
 
@@ -162,7 +181,7 @@ APPROVAL_TIMEOUT_MINUTES=60
 ## Testing
 
 ```bash
-pytest tests/ -v
+uv run pytest tests/ -v
 ```
 
 42 tests across: DB models, LLM providers, target adapters, attack agents, EvalOps client, LangGraph orchestrator (incl. DB persistence), HITL pause/resume, campaigns API (incl. E2E persistence flow), approvals API, results/targets/health routes.
@@ -171,8 +190,7 @@ pytest tests/ -v
 
 ## Known Limitations
 
-- **`MemorySaver` is in-process only** — LangGraph checkpoints live in memory; a restart loses in-flight campaign state. Persisted `AttackResult`/`Campaign`/`ApprovalRequest` rows survive, but a paused HITL campaign cannot be resumed after a restart.
-- **Single-worker only** — campaigns run in `asyncio.create_task` within one process; there is no distributed/multi-worker execution.
+- **Single-worker only** — campaigns run in `asyncio.create_task` within one process; the checkpoint file (`AsyncSqliteSaver`, `settings.checkpoint_db_path`) is shared but there is no distributed/multi-worker execution.
 - **Scheduled campaigns** — manual trigger only; no cron support in this release.
 
 ---
