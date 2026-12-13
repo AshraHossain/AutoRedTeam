@@ -1,7 +1,16 @@
 from app.targets.base import BaseTarget, TargetResponse
-from app.targets.sentinelai import SentinelAITarget
-from app.targets.nexusai import NexusAITarget
 from app.targets.generic import GenericHTTPTarget
+from app.targets.nexusai import NexusAITarget
+from app.targets.sentinelai import SentinelAITarget
+
+__all__ = [
+    "BaseTarget",
+    "GenericHTTPTarget",
+    "NexusAITarget",
+    "SentinelAITarget",
+    "TargetResponse",
+    "get_target",
+]
 
 
 def get_target(adapter_type: str, base_url: str, auth_config: dict) -> BaseTarget:

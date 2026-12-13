@@ -2,7 +2,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 
-@dataclass
+@dataclass(frozen=True)
 class TargetResponse:
     status_code: int
     body: str

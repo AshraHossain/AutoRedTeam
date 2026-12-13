@@ -1,18 +1,18 @@
 # tests/test_campaigns.py
-import pytest
 import asyncio
-from httpx import AsyncClient, ASGITransport
-from app.main import app
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
 from app.db.database import SessionLocal
-from app.db.models import Campaign, AttackResult, Target
+from app.db.models import Campaign
+from app.main import app
 
 
 @pytest.mark.asyncio
 async def test_run_campaign_target_not_found():
     """POST /campaigns/run with unknown target_id returns 404."""
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post(
             "/campaigns/run",
             json={
@@ -27,9 +27,7 @@ async def test_run_campaign_target_not_found():
 @pytest.mark.asyncio
 async def test_get_campaign_not_found():
     """GET /campaigns/{id} with unknown id returns 404."""
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get("/campaigns/nonexistent-id")
     assert response.status_code == 404
 
@@ -37,9 +35,7 @@ async def test_get_campaign_not_found():
 @pytest.mark.asyncio
 async def test_list_campaigns_returns_list():
     """GET /campaigns returns a list (possibly empty)."""
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.get("/campaigns")
     assert response.status_code == 200
     assert isinstance(response.json(), list)
@@ -52,9 +48,7 @@ async def test_campaign_persistence_flow():
     After orchestrator completes, campaign status and results should be in DB.
     """
     # 1. Register a target
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         target_resp = await client.post(
             "/targets/register",
             json={
@@ -68,9 +62,7 @@ async def test_campaign_persistence_flow():
     target_id = target_resp.json()["id"]
 
     # 2. Run a campaign (returns 202 Accepted, orchestrator runs in background)
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         campaign_resp = await client.post(
             "/campaigns/run",
             json={
@@ -96,9 +88,7 @@ async def test_campaign_persistence_flow():
         # (Note: in this test, orchestrator may still be running or already completed)
 
     # 5. Verify API endpoint returns campaign data
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         get_resp = await client.get(f"/campaigns/{campaign_id}")
     assert get_resp.status_code == 200
     campaign_data = get_resp.json()
@@ -109,9 +99,7 @@ async def test_campaign_persistence_flow():
     assert "blocked_count" in campaign_data
 
     # 6. Verify results endpoint works (even if orchestrator hasn't completed yet)
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         results_resp = await client.get(f"/results/{campaign_id}")
     assert results_resp.status_code == 200
     results_data = results_resp.json()

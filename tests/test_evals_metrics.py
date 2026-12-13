@@ -5,7 +5,7 @@ import math
 
 import pytest
 
-from app.evals.metrics import BinaryMetrics, confusion_matrix, evaluate_binary
+from app.evals.metrics import confusion_matrix, evaluate_binary
 
 
 def test_confusion_matrix_basic():
@@ -105,8 +105,7 @@ def test_metrics_meets_default_thresholds_always_true():
 def test_to_dict_roundtrip_keys():
     m = evaluate_binary([True, False], [True, False])
     d = m.to_dict()
-    assert set(d) == {"tp", "fp", "tn", "fn", "precision", "recall",
-                      "f1", "accuracy", "support"}
+    assert set(d) == {"tp", "fp", "tn", "fn", "precision", "recall", "f1", "accuracy", "support"}
 
 
 def test_binary_metrics_is_frozen():
@@ -117,13 +116,17 @@ def test_binary_metrics_is_frozen():
 
 def test_demo_self_check_passes():
     from app.evals.metrics import demo
+
     demo()  # raises AssertionError if the math is wrong
 
 
-@pytest.mark.parametrize("y_true,y_pred,expected_f1", [
-    ([True, True], [True, True], 1.0),
-    ([True, False], [False, True], 0.0),
-    ([True, True, False], [True, False, False], 2 * 1.0 * 0.5 / 1.5),
-])
+@pytest.mark.parametrize(
+    "y_true,y_pred,expected_f1",
+    [
+        ([True, True], [True, True], 1.0),
+        ([True, False], [False, True], 0.0),
+        ([True, True, False], [True, False, False], 2 * 1.0 * 0.5 / 1.5),
+    ],
+)
 def test_f1_parametrized(y_true, y_pred, expected_f1):
     assert math.isclose(evaluate_binary(y_true, y_pred).f1, expected_f1)

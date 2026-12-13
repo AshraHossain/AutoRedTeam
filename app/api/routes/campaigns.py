@@ -1,24 +1,31 @@
 import asyncio
+import logging
 import uuid
-from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.database import get_db
-from app.db.models import Campaign, Target
+from app.db.database import SessionLocal, get_db
+from app.db.models import Campaign, Target, utcnow_naive
 from app.orchestrator.graph import build_campaign_graph
 from app.orchestrator.state import CampaignState
+from app.tracing import get_tracer
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+AttackVector = Literal["prompt_injection", "jailbreak", "rag_poisoning", "autonomous"]
 
 
 class RunCampaignRequest(BaseModel):
-    target_id: str
-    attack_vectors: list[str]
-    risk_budget: int = 20
+    model_config = ConfigDict(frozen=True)
+
+    target_id: str = Field(min_length=1, max_length=128)
+    attack_vectors: list[AttackVector] = Field(min_length=1, max_length=20)
+    risk_budget: int = Field(default=20, ge=1, le=500)
 
 
 async def _run_campaign(campaign_id: str, state: CampaignState) -> None:
@@ -26,8 +33,23 @@ async def _run_campaign(campaign_id: str, state: CampaignState) -> None:
     config = {"configurable": {"thread_id": campaign_id}}
     try:
         await graph.ainvoke(state, config=config)
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.exception("Campaign %s failed in background execution", campaign_id)
+        try:
+            async with SessionLocal() as session:
+                campaign = await session.get(Campaign, campaign_id)
+                if campaign and campaign.status not in ("completed", "cancelled"):
+                    campaign.status = "failed"
+                    campaign.error = type(exc).__name__
+                    campaign.completed_at = utcnow_naive()
+                    await session.commit()
+            await get_tracer().record_decision(
+                name="campaign.failed",
+                campaign_id=campaign_id,
+                attributes={"error_type": type(exc).__name__},
+            )
+        except Exception:
+            logger.exception("Failed to persist failure state for campaign %s", campaign_id)
 
 
 @router.post("/run", status_code=202)
@@ -36,11 +58,12 @@ async def run_campaign(body: RunCampaignRequest, db: AsyncSession = Depends(get_
     if not target:
         raise HTTPException(status_code=404, detail=f"Target {body.target_id} not found")
 
+    vectors: list[str] = list(body.attack_vectors)
     campaign_id = str(uuid.uuid4())
     campaign = Campaign(
         id=campaign_id,
         target_id=body.target_id,
-        attack_vectors=body.attack_vectors,
+        attack_vectors=vectors,
         status="pending",
         risk_budget=body.risk_budget,
     )
@@ -53,7 +76,7 @@ async def run_campaign(body: RunCampaignRequest, db: AsyncSession = Depends(get_
         target_adapter_type=target.adapter_type,
         target_base_url=target.base_url,
         target_auth_config=target.auth_config,
-        attack_vectors=body.attack_vectors,
+        attack_vectors=vectors,
         current_vector_index=0,
         results=[],
         pending_approval_id=None,
@@ -96,6 +119,6 @@ async def cancel_campaign(campaign_id: str, db: AsyncSession = Depends(get_db)):
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
     campaign.status = "cancelled"
-    campaign.completed_at = datetime.now(timezone.utc)
+    campaign.completed_at = utcnow_naive()
     await db.commit()
     return {"campaign_id": campaign_id, "status": "cancelled"}

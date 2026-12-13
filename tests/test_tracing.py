@@ -186,8 +186,18 @@ async def test_span_to_dict_keys():
     async with tracer.span("x", campaign_id="c1"):
         pass
     d = spans[0].to_dict()
-    assert set(d) >= {"span_id", "trace_id", "parent_span_id", "name", "kind",
-                      "status", "start_time", "end_time", "duration_ms", "attributes"}
+    assert set(d) >= {
+        "span_id",
+        "trace_id",
+        "parent_span_id",
+        "name",
+        "kind",
+        "status",
+        "start_time",
+        "end_time",
+        "duration_ms",
+        "attributes",
+    }
 
 
 async def test_default_tracer_noop_emit_does_not_crash():

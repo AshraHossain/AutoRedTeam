@@ -1,10 +1,12 @@
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
 from app.agents.base import AttackPayload
-from app.orchestrator.state import CampaignState
-from app.orchestrator.graph import build_campaign_graph
 from app.db.database import SessionLocal
-from app.db.models import Campaign, AttackResult
+from app.db.models import AttackResult, Campaign
+from app.orchestrator.graph import build_campaign_graph
+from app.orchestrator.state import CampaignState
 
 
 def _make_state(**overrides) -> CampaignState:
@@ -181,7 +183,7 @@ async def test_campaign_graph_persists_results_to_db():
     ):
         mock_eval.return_value.score = AsyncMock(return_value="job-1")
         graph = build_campaign_graph()
-        result = await graph.ainvoke(
+        await graph.ainvoke(
             _make_state(campaign_id=campaign_id, risk_budget_remaining=1),
             config={"configurable": {"thread_id": "test-persistence"}},
         )
@@ -198,8 +200,8 @@ async def test_campaign_graph_persists_results_to_db():
     # Verify AttackResult rows were created
     async with SessionLocal() as session:
         from sqlalchemy import select
+
         stmt = select(AttackResult).where(AttackResult.campaign_id == campaign_id)
-        from sqlalchemy.ext.asyncio import AsyncSession
         result_rows = await session.execute(stmt)
         attack_results = result_rows.scalars().all()
         assert len(attack_results) >= 1

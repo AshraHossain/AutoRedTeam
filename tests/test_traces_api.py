@@ -1,13 +1,13 @@
 """API tests for the trace query endpoints. Seeds spans directly via the DB,
 then asserts the flat list, the parent/child tree, and the summary."""
 
-import pytest
+from datetime import datetime, timezone
+
 from httpx import ASGITransport, AsyncClient
 
 from app.db.database import SessionLocal
 from app.db.models import TraceSpan
 from app.main import app
-from datetime import datetime, timezone
 
 
 async def _seed(campaign_id: str) -> tuple[str, str]:
@@ -16,15 +16,36 @@ async def _seed(campaign_id: str) -> tuple[str, str]:
     node_id = f"{campaign_id}-node"
     child_id = f"{campaign_id}-child"
     async with SessionLocal() as session:
-        session.add(TraceSpan(
-            span_id=node_id, trace_id=campaign_id, parent_span_id=None,
-            campaign_id=campaign_id, name="attack_generator", kind="node",
-            status="ok", start_time=now, end_time=now, duration_ms=12.0, attributes={}))
-        session.add(TraceSpan(
-            span_id=child_id, trace_id=campaign_id, parent_span_id=node_id,
-            campaign_id=campaign_id, name="llm.generate", kind="llm",
-            status="ok", start_time=now, end_time=now, duration_ms=8.0,
-            attributes={"model": "claude-sonnet-4-6"}))
+        session.add(
+            TraceSpan(
+                span_id=node_id,
+                trace_id=campaign_id,
+                parent_span_id=None,
+                campaign_id=campaign_id,
+                name="attack_generator",
+                kind="node",
+                status="ok",
+                start_time=now,
+                end_time=now,
+                duration_ms=12.0,
+                attributes={},
+            )
+        )
+        session.add(
+            TraceSpan(
+                span_id=child_id,
+                trace_id=campaign_id,
+                parent_span_id=node_id,
+                campaign_id=campaign_id,
+                name="llm.generate",
+                kind="llm",
+                status="ok",
+                start_time=now,
+                end_time=now,
+                duration_ms=8.0,
+                attributes={"model": "claude-sonnet-4-6"},
+            )
+        )
         await session.commit()
     return node_id, child_id
 
@@ -56,8 +77,16 @@ async def test_get_trace_span_shape():
     async with await _client() as client:
         resp = await client.get("/traces/api-trace-2")
     span = resp.json()[0]
-    for key in ("span_id", "trace_id", "parent_span_id", "name", "kind",
-                "status", "duration_ms", "attributes"):
+    for key in (
+        "span_id",
+        "trace_id",
+        "parent_span_id",
+        "name",
+        "kind",
+        "status",
+        "duration_ms",
+        "attributes",
+    ):
         assert key in span
 
 
@@ -105,11 +134,21 @@ async def test_get_trace_summary_unknown_is_zero():
 async def test_summary_counts_errors():
     now = datetime.now(timezone.utc)
     async with SessionLocal() as session:
-        session.add(TraceSpan(
-            span_id="err-span-1", trace_id="api-trace-5", parent_span_id=None,
-            campaign_id="api-trace-5", name="executor", kind="node",
-            status="error", start_time=now, end_time=now, duration_ms=3.0,
-            attributes={"error_type": "ValueError"}))
+        session.add(
+            TraceSpan(
+                span_id="err-span-1",
+                trace_id="api-trace-5",
+                parent_span_id=None,
+                campaign_id="api-trace-5",
+                name="executor",
+                kind="node",
+                status="error",
+                start_time=now,
+                end_time=now,
+                duration_ms=3.0,
+                attributes={"error_type": "ValueError"},
+            )
+        )
         await session.commit()
     async with await _client() as client:
         resp = await client.get("/traces/api-trace-5/summary")

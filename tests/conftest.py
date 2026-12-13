@@ -2,11 +2,10 @@ import asyncio
 
 import pytest
 import pytest_asyncio
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from app.db.database import Base, engine, create_tables
+from app.db.database import Base, create_tables, engine
 from app.db.models import *  # noqa: F401,F403 — registers all models with Base
-
 
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -21,6 +20,7 @@ def _ensure_app_tables():
     — e.g. a pending ApprovalRequest from a prior HITL test must not make
     test_list_pending_approvals_empty fail.
     """
+
     async def _reset() -> None:
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.drop_all)

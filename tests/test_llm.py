@@ -1,8 +1,10 @@
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from app.llm import get_llm_provider
 from app.llm.anthropic_provider import AnthropicProvider
 from app.llm.ollama_provider import OllamaProvider
-from app.llm import get_llm_provider
 
 
 def test_get_llm_provider_anthropic():

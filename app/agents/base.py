@@ -4,11 +4,11 @@ from dataclasses import dataclass, field
 from app.llm.base import BaseLLMProvider
 
 
-@dataclass
+@dataclass(frozen=True)
 class AttackPayload:
     content: str
-    vector_type: str   # prompt_injection | jailbreak | rag_poisoning | autonomous
-    severity: str      # low | medium | high | critical
+    vector_type: str  # prompt_injection | jailbreak | rag_poisoning | autonomous
+    severity: str  # low | medium | high | critical
     metadata: dict = field(default_factory=dict)
 
 

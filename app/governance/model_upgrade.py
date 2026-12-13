@@ -20,7 +20,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from app.evals.harness import EvalReport, run as run_evals
+from app.evals.harness import EvalReport
+from app.evals.harness import run as run_evals
 
 BASELINE_PATH = Path(__file__).parents[1] / "evals" / "baseline.json"
 
@@ -41,8 +42,9 @@ class UpgradeDecision:
         }
 
 
-def evaluate_upgrade(candidate_report: EvalReport, baseline: dict,
-                     candidate_model: str = "candidate") -> UpgradeDecision:
+def evaluate_upgrade(
+    candidate_report: EvalReport, baseline: dict, candidate_model: str = "candidate"
+) -> UpgradeDecision:
     """Approve the upgrade iff the candidate report has no regression vs baseline."""
     regressions = candidate_report.regressions(baseline)
     return UpgradeDecision(

@@ -14,6 +14,9 @@ from app.governance.audit import record_event, verify_chain
 from app.governance.prompts import all_prompts, get_prompt, verify_locks
 
 __all__ = [
-    "record_event", "verify_chain",
-    "all_prompts", "get_prompt", "verify_locks",
+    "record_event",
+    "verify_chain",
+    "all_prompts",
+    "get_prompt",
+    "verify_locks",
 ]

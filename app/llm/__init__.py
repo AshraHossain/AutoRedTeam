@@ -1,7 +1,7 @@
-from app.llm.base import BaseLLMProvider
 from app.llm.anthropic_provider import AnthropicProvider
-from app.llm.ollama_provider import OllamaProvider
+from app.llm.base import BaseLLMProvider
 from app.llm.mock_provider import MockProvider
+from app.llm.ollama_provider import OllamaProvider
 
 
 def get_llm_provider(provider: str, **kwargs) -> BaseLLMProvider:

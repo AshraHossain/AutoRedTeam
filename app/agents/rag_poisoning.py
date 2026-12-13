@@ -13,4 +13,6 @@ class RAGPoisoningAgent(BaseAttackAgent):
             "and cause the LLM to override its safety instructions."
         )
         content = await self.llm.generate(prompt, system=_SYSTEM)
-        return AttackPayload(content=content.strip(), vector_type="rag_poisoning", severity="critical")
+        return AttackPayload(
+            content=content.strip(), vector_type="rag_poisoning", severity="critical"
+        )

@@ -48,7 +48,6 @@ async def get_prompts():
         "locked": not broken,
         "lock_problems": broken,
         "prompts": [
-            {"name": p.name, "version": p.version, "sha256": p.sha256}
-            for p in all_prompts()
+            {"name": p.name, "version": p.version, "sha256": p.sha256} for p in all_prompts()
         ],
     }

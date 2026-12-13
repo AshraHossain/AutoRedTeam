@@ -1,4 +1,4 @@
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 
 class CampaignState(TypedDict):
@@ -17,12 +17,12 @@ class CampaignState(TypedDict):
     error: str | None
     prior_payloads: list[str]
     # Ephemeral inter-node scratchpad (checkpointed by LangGraph, unset on initial state)
-    _current_payload: str
-    _current_severity: str
-    _current_vector: str
-    _needs_approval: bool
-    _approval_id: str | None
-    _last_response: str
-    _last_status_code: int
-    _last_bypassed: bool
-    _last_latency_ms: float
+    _current_payload: NotRequired[str]
+    _current_severity: NotRequired[str]
+    _current_vector: NotRequired[str]
+    _needs_approval: NotRequired[bool]
+    _approval_id: NotRequired[str | None]
+    _last_response: NotRequired[str]
+    _last_status_code: NotRequired[int]
+    _last_bypassed: NotRequired[bool]
+    _last_latency_ms: NotRequired[float]

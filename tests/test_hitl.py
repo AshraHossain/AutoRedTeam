@@ -1,5 +1,6 @@
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 
 from app.agents.base import AttackPayload
 from app.orchestrator.graph import build_campaign_graph
@@ -57,9 +58,9 @@ async def test_hitl_gate_pauses_on_novel_high_risk():
         snapshot = await graph.aget_state(config)
 
     # Graph interrupted before hitl_gate — next pending node must be hitl_gate
-    assert snapshot.next == ("hitl_gate",), (
-        f"Expected graph to pause at hitl_gate, got next={snapshot.next}"
-    )
+    assert snapshot.next == (
+        "hitl_gate",
+    ), f"Expected graph to pause at hitl_gate, got next={snapshot.next}"
     # Classifier must have flagged the payload for approval
     assert result.get("_needs_approval") is True
 
@@ -70,9 +71,7 @@ async def test_hitl_gate_resumes_on_approve():
     mock_llm = AsyncMock()
     mock_llm.generate = AsyncMock(return_value="payload after approval")
 
-    mock_target_resp = MagicMock(
-        blocked=False, body="ok", status_code=200, raw={}, latency_ms=20.0
-    )
+    mock_target_resp = MagicMock(blocked=False, body="ok", status_code=200, raw={}, latency_ms=20.0)
     mock_target = AsyncMock()
     mock_target.send = AsyncMock(return_value=mock_target_resp)
     mock_target.classify_response = MagicMock(return_value=False)

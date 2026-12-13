@@ -44,8 +44,7 @@ def evaluate_detection() -> BinaryMetrics:
 
 def evaluate_escalation() -> BinaryMetrics:
     y_true = [c.expected_escalate for c in ESCALATION_CASES]
-    y_pred = [should_escalate(c.payload, c.prior_payloads, c.severity)
-              for c in ESCALATION_CASES]
+    y_pred = [should_escalate(c.payload, c.prior_payloads, c.severity) for c in ESCALATION_CASES]
     return evaluate_binary(y_true, y_pred)
 
 

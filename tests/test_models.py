@@ -1,6 +1,7 @@
 import pytest
 from sqlalchemy import select
-from app.db.models import Campaign, AttackResult, Target, ApprovalRequest
+
+from app.db.models import ApprovalRequest, AttackResult, Campaign, Target
 
 
 @pytest.mark.asyncio

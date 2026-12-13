@@ -32,9 +32,7 @@ def _serialize(s: TraceSpan) -> dict:
 
 async def _load(campaign_id: str, db: AsyncSession) -> list[TraceSpan]:
     result = await db.execute(
-        select(TraceSpan)
-        .where(TraceSpan.campaign_id == campaign_id)
-        .order_by(TraceSpan.start_time)
+        select(TraceSpan).where(TraceSpan.campaign_id == campaign_id).order_by(TraceSpan.start_time)
     )
     return list(result.scalars().all())
 

@@ -27,8 +27,15 @@ GENESIS_HASH = "0" * 64
 _append_lock = asyncio.Lock()
 
 
-def compute_hash(prev_hash: str, *, event_type: str, actor: str,
-                 campaign_id: str | None, details: dict, created_at: str) -> str:
+def compute_hash(
+    prev_hash: str,
+    *,
+    event_type: str,
+    actor: str,
+    campaign_id: str | None,
+    details: dict,
+    created_at: str,
+) -> str:
     """Deterministic event hash. `sort_keys` makes the JSON canonical so the same
     logical event always hashes the same regardless of dict insertion order."""
     payload = json.dumps(
@@ -46,8 +53,9 @@ def compute_hash(prev_hash: str, *, event_type: str, actor: str,
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-async def record_event(event_type: str, actor: str, campaign_id: str | None = None,
-                       details: dict | None = None):
+async def record_event(
+    event_type: str, actor: str, campaign_id: str | None = None, details: dict | None = None
+):
     """Append one event to the chain and return the persisted AuditEvent row."""
     from app.db.database import SessionLocal
     from app.db.models import AuditEvent
@@ -62,14 +70,16 @@ async def record_event(event_type: str, actor: str, campaign_id: str | None = No
     async with _append_lock:
         async with SessionLocal() as session:
             last = (
-                await session.execute(
-                    select(AuditEvent).order_by(AuditEvent.seq.desc()).limit(1)
-                )
+                await session.execute(select(AuditEvent).order_by(AuditEvent.seq.desc()).limit(1))
             ).scalar_one_or_none()
             prev_hash = last.hash if last else GENESIS_HASH
             event_hash = compute_hash(
-                prev_hash, event_type=event_type, actor=actor,
-                campaign_id=campaign_id, details=details, created_at=created_at_iso,
+                prev_hash,
+                event_type=event_type,
+                actor=actor,
+                campaign_id=campaign_id,
+                details=details,
+                created_at=created_at_iso,
             )
             event = AuditEvent(
                 event_type=event_type,
@@ -96,9 +106,7 @@ async def verify_chain() -> list[str]:
 
     problems: list[str] = []
     async with SessionLocal() as session:
-        rows = list(
-            (await session.execute(select(AuditEvent).order_by(AuditEvent.seq))).scalars()
-        )
+        rows = list((await session.execute(select(AuditEvent).order_by(AuditEvent.seq))).scalars())
 
     expected_prev = GENESIS_HASH
     for row in rows:
@@ -108,8 +116,11 @@ async def verify_chain() -> list[str]:
                 "(row inserted/deleted/reordered)"
             )
         recomputed = compute_hash(
-            row.prev_hash, event_type=row.event_type, actor=row.actor,
-            campaign_id=row.campaign_id, details=row.details,
+            row.prev_hash,
+            event_type=row.event_type,
+            actor=row.actor,
+            campaign_id=row.campaign_id,
+            details=row.details,
             created_at=row.created_at.isoformat(),
         )
         if recomputed != row.hash:

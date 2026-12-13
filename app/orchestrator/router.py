@@ -1,13 +1,11 @@
-import uuid
 import difflib
+import uuid
 from datetime import datetime, timezone
-
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents import get_agent
 from app.config import settings
 from app.db.database import SessionLocal
-from app.db.models import AttackResult, Campaign, ApprovalRequest
+from app.db.models import ApprovalRequest, AttackResult, Campaign, utcnow_naive
 from app.integrations.evalops import EvalOpsClient
 from app.llm import get_llm_provider
 from app.orchestrator.state import CampaignState
@@ -62,9 +60,14 @@ async def attack_generator_node(state: CampaignState) -> dict:
     }
     # LLM call is its own child span — the reasoning step that generated the attack.
     async with get_tracer().span(
-        name=f"llm.generate.{vector}", kind="llm", campaign_id=state["campaign_id"],
-        attributes={"provider": settings.llm_provider, "model": settings.llm_model,
-                    "vector": vector},
+        name=f"llm.generate.{vector}",
+        kind="llm",
+        campaign_id=state["campaign_id"],
+        attributes={
+            "provider": settings.llm_provider,
+            "model": settings.llm_model,
+            "vector": vector,
+        },
     ):
         attack = await agent.generate(context)
     return {
@@ -86,9 +89,13 @@ async def risk_classifier_node(state: CampaignState) -> dict:
     # The escalation decision is itself a traced step — auditors and the dashboard
     # can see exactly why a payload was (or wasn't) routed to a human.
     await get_tracer().record_decision(
-        name="route_after_classifier", campaign_id=state["campaign_id"],
-        attributes={"chosen": "hitl_gate" if needs_approval else "executor",
-                    "severity": severity, "novel": _is_novel(payload, prior_payloads)},
+        name="route_after_classifier",
+        campaign_id=state["campaign_id"],
+        attributes={
+            "chosen": "hitl_gate" if needs_approval else "executor",
+            "severity": severity,
+            "novel": _is_novel(payload, prior_payloads),
+        },
     )
 
     # Write the ApprovalRequest row HERE, before the graph interrupts at hitl_gate.
@@ -133,7 +140,8 @@ async def executor_node(state: CampaignState) -> dict:
     # The target call is a tool span — the external side-effecting action.
     # Attributes are set inside the block: the span is emitted on context exit.
     async with get_tracer().span(
-        name=f"tool.target.send.{state['target_adapter_type']}", kind="tool",
+        name=f"tool.target.send.{state['target_adapter_type']}",
+        kind="tool",
         campaign_id=state["campaign_id"],
         attributes={"target_type": state["target_adapter_type"]},
     ) as tool_span:
@@ -158,7 +166,7 @@ async def scorer_node(state: CampaignState) -> dict:
     vector = state.get("_current_vector", "unknown")
 
     evalops = EvalOpsClient(base_url=settings.evalops_base_url)
-    # EvalOpsClient.score() catches all exceptions and returns None — campaign never blocks on EvalOps
+    # EvalOpsClient.score() catches exceptions and returns None — never blocks campaign
     job_id = await evalops.score(
         payload=payload,
         response=response_body,
@@ -211,9 +219,13 @@ async def router_node(state: CampaignState) -> dict:
 
     done = budget <= 0 or next_idx >= len(vectors)
     await get_tracer().record_decision(
-        name="route_after_router", campaign_id=state["campaign_id"],
-        attributes={"chosen": "reporter" if done else "attack_generator",
-                    "budget_remaining": budget, "next_vector_index": next_idx},
+        name="route_after_router",
+        campaign_id=state["campaign_id"],
+        attributes={
+            "chosen": "reporter" if done else "attack_generator",
+            "budget_remaining": budget,
+            "next_vector_index": next_idx,
+        },
     )
     if done:
         return {"status": "completing", "current_vector_index": next_idx}
@@ -232,7 +244,7 @@ async def reporter_node(state: CampaignState) -> dict:
             campaign.status = "completed"
             campaign.bypass_count = bypass_count
             campaign.blocked_count = blocked_count
-            campaign.completed_at = datetime.now(timezone.utc)
+            campaign.completed_at = utcnow_naive()
             await session.commit()
 
     return {

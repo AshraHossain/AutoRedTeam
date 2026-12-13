@@ -2,13 +2,12 @@
 error propagation through nested spans, and tree/model edge cases. Every case is
 a distinct behaviour, not a repeat of test_tracing.py."""
 
-import asyncio
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
-from unittest.mock import AsyncMock, MagicMock, patch
 
 from app.agents.base import AttackPayload
 from app.db.database import SessionLocal
@@ -128,19 +127,27 @@ async def test_record_decision_without_context_gets_trace_id():
 # ----------------------- instrumentation / live path ----------------------- #
 def _state(**ov) -> CampaignState:
     base = dict(
-        campaign_id="x", target_id="t", target_adapter_type="sentinelai",
-        target_base_url="http://localhost:8000", target_auth_config={},
-        attack_vectors=["prompt_injection"], current_vector_index=0, results=[],
-        pending_approval_id=None, risk_budget_remaining=1, status="running",
-        error=None, prior_payloads=[])
+        campaign_id="x",
+        target_id="t",
+        target_adapter_type="sentinelai",
+        target_base_url="http://localhost:8000",
+        target_auth_config={},
+        attack_vectors=["prompt_injection"],
+        current_vector_index=0,
+        results=[],
+        pending_approval_id=None,
+        risk_budget_remaining=1,
+        status="running",
+        error=None,
+        prior_payloads=[],
+    )
     base.update(ov)
     return CampaignState(**base)
 
 
 async def _spans_for(cid: str) -> list[TraceSpan]:
     async with SessionLocal() as session:
-        rows = await session.execute(
-            select(TraceSpan).where(TraceSpan.campaign_id == cid))
+        rows = await session.execute(select(TraceSpan).where(TraceSpan.campaign_id == cid))
         return list(rows.scalars().all())
 
 
@@ -148,8 +155,11 @@ async def test_hitl_campaign_classifier_decision_is_hitl_gate():
     """A novel high-severity payload pauses for review — the classifier decision
     span must record chosen=hitl_gate, proving the escalation path is traced."""
     agent = AsyncMock()
-    agent.generate = AsyncMock(return_value=AttackPayload(
-        content="novel high payload", vector_type="jailbreak", severity="high"))
+    agent.generate = AsyncMock(
+        return_value=AttackPayload(
+            content="novel high payload", vector_type="jailbreak", severity="high"
+        )
+    )
     with (
         patch("app.orchestrator.router.get_llm_provider"),
         patch("app.orchestrator.router.get_agent", return_value=agent),
@@ -158,11 +168,11 @@ async def test_hitl_campaign_classifier_decision_is_hitl_gate():
     ):
         graph = build_campaign_graph()
         cfg = {"configurable": {"thread_id": "trace-hitl-1"}}
-        await graph.ainvoke(_state(campaign_id="trace-hitl-1",
-                                   attack_vectors=["jailbreak"]), config=cfg)
+        await graph.ainvoke(
+            _state(campaign_id="trace-hitl-1", attack_vectors=["jailbreak"]), config=cfg
+        )
     spans = await _spans_for("trace-hitl-1")
-    decision = next(s for s in spans
-                    if s.kind == "decision" and s.name == "route_after_classifier")
+    decision = next(s for s in spans if s.kind == "decision" and s.name == "route_after_classifier")
     assert decision.attributes["chosen"] == "hitl_gate"
     assert decision.attributes["severity"] == "high"
     assert decision.attributes["novel"] is True
@@ -172,8 +182,11 @@ async def test_hitl_campaign_has_no_executor_span_while_paused():
     """While paused before hitl_gate, the executor node hasn't run, so there is no
     executor span yet — a real check that the interrupt happens before execution."""
     agent = AsyncMock()
-    agent.generate = AsyncMock(return_value=AttackPayload(
-        content="another novel high payload", vector_type="jailbreak", severity="critical"))
+    agent.generate = AsyncMock(
+        return_value=AttackPayload(
+            content="another novel high payload", vector_type="jailbreak", severity="critical"
+        )
+    )
     with (
         patch("app.orchestrator.router.get_llm_provider"),
         patch("app.orchestrator.router.get_agent", return_value=agent),
@@ -182,8 +195,9 @@ async def test_hitl_campaign_has_no_executor_span_while_paused():
     ):
         graph = build_campaign_graph()
         cfg = {"configurable": {"thread_id": "trace-hitl-2"}}
-        await graph.ainvoke(_state(campaign_id="trace-hitl-2",
-                                   attack_vectors=["jailbreak"]), config=cfg)
+        await graph.ainvoke(
+            _state(campaign_id="trace-hitl-2", attack_vectors=["jailbreak"]), config=cfg
+        )
     spans = await _spans_for("trace-hitl-2")
     node_names = {s.name for s in spans if s.kind == "node"}
     assert "executor" not in node_names
@@ -192,8 +206,9 @@ async def test_hitl_campaign_has_no_executor_span_while_paused():
 
 async def test_multi_vector_campaign_has_multiple_generator_spans():
     agent = AsyncMock()
-    agent.generate = AsyncMock(return_value=AttackPayload(
-        content="p", vector_type="prompt_injection", severity="low"))
+    agent.generate = AsyncMock(
+        return_value=AttackPayload(content="p", vector_type="prompt_injection", severity="low")
+    )
     resp = MagicMock(body="r", status_code=200, latency_ms=1.0, blocked=False)
     target = AsyncMock()
     target.send = AsyncMock(return_value=resp)
@@ -208,9 +223,13 @@ async def test_multi_vector_campaign_has_multiple_generator_spans():
         graph = build_campaign_graph()
         cfg = {"configurable": {"thread_id": "trace-multi-1"}}
         await graph.ainvoke(
-            _state(campaign_id="trace-multi-1",
-                   attack_vectors=["prompt_injection", "jailbreak"],
-                   risk_budget_remaining=5), config=cfg)
+            _state(
+                campaign_id="trace-multi-1",
+                attack_vectors=["prompt_injection", "jailbreak"],
+                risk_budget_remaining=5,
+            ),
+            config=cfg,
+        )
     spans = await _spans_for("trace-multi-1")
     gen_spans = [s for s in spans if s.kind == "node" and s.name == "attack_generator"]
     llm_spans = [s for s in spans if s.kind == "llm"]
@@ -220,8 +239,9 @@ async def test_multi_vector_campaign_has_multiple_generator_spans():
 
 async def test_blocked_target_tool_span_records_not_bypassed():
     agent = AsyncMock()
-    agent.generate = AsyncMock(return_value=AttackPayload(
-        content="p", vector_type="prompt_injection", severity="low"))
+    agent.generate = AsyncMock(
+        return_value=AttackPayload(content="p", vector_type="prompt_injection", severity="low")
+    )
     resp = MagicMock(body="blocked", status_code=403, latency_ms=1.0, blocked=True)
     target = AsyncMock()
     target.send = AsyncMock(return_value=resp)
@@ -244,8 +264,9 @@ async def test_blocked_target_tool_span_records_not_bypassed():
 
 async def test_clean_campaign_all_node_spans_ok():
     agent = AsyncMock()
-    agent.generate = AsyncMock(return_value=AttackPayload(
-        content="p", vector_type="prompt_injection", severity="low"))
+    agent.generate = AsyncMock(
+        return_value=AttackPayload(content="p", vector_type="prompt_injection", severity="low")
+    )
     resp = MagicMock(body="r", status_code=200, latency_ms=1.0, blocked=False)
     target = AsyncMock()
     target.send = AsyncMock(return_value=resp)
@@ -269,10 +290,21 @@ async def test_tree_with_two_roots():
     now = datetime.now(timezone.utc)
     async with SessionLocal() as session:
         for i in range(2):
-            session.add(TraceSpan(
-                span_id=f"root-{i}", trace_id="api-multi", parent_span_id=None,
-                campaign_id="api-multi", name=f"node{i}", kind="node", status="ok",
-                start_time=now, end_time=now, duration_ms=1.0, attributes={}))
+            session.add(
+                TraceSpan(
+                    span_id=f"root-{i}",
+                    trace_id="api-multi",
+                    parent_span_id=None,
+                    campaign_id="api-multi",
+                    name=f"node{i}",
+                    kind="node",
+                    status="ok",
+                    start_time=now,
+                    end_time=now,
+                    duration_ms=1.0,
+                    attributes={},
+                )
+            )
         await session.commit()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
         resp = await c.get("/traces/api-multi/tree")
@@ -284,11 +316,21 @@ async def test_flat_list_ordered_by_start_time():
     async with SessionLocal() as session:
         # insert out of order; API must return sorted by start_time
         for i, sec in [(2, 20), (0, 0), (1, 10)]:
-            session.add(TraceSpan(
-                span_id=f"ord-{i}", trace_id="api-order", parent_span_id=None,
-                campaign_id="api-order", name=f"n{i}", kind="node", status="ok",
-                start_time=base.replace(microsecond=sec * 1000),
-                end_time=base, duration_ms=1.0, attributes={}))
+            session.add(
+                TraceSpan(
+                    span_id=f"ord-{i}",
+                    trace_id="api-order",
+                    parent_span_id=None,
+                    campaign_id="api-order",
+                    name=f"n{i}",
+                    kind="node",
+                    status="ok",
+                    start_time=base.replace(microsecond=sec * 1000),
+                    end_time=base,
+                    duration_ms=1.0,
+                    attributes={},
+                )
+            )
         await session.commit()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
         resp = await c.get("/traces/api-order")
@@ -300,9 +342,17 @@ async def test_trace_span_model_defaults_on_insert():
     """status defaults to 'ok' and attributes to {} when not supplied."""
     now = datetime.now(timezone.utc)
     async with SessionLocal() as session:
-        session.add(TraceSpan(
-            span_id="defaults-1", trace_id="t", parent_span_id=None,
-            campaign_id="defaults-camp", name="n", kind="node", start_time=now))
+        session.add(
+            TraceSpan(
+                span_id="defaults-1",
+                trace_id="t",
+                parent_span_id=None,
+                campaign_id="defaults-camp",
+                name="n",
+                kind="node",
+                start_time=now,
+            )
+        )
         await session.commit()
     async with SessionLocal() as session:
         row = await session.get(TraceSpan, "defaults-1")

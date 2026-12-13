@@ -1,11 +1,11 @@
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
-import os
+from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import campaigns, approvals, results, targets, health, traces, governance
+from app.api.routes import approvals, campaigns, governance, health, results, targets, traces
 from app.db.database import create_tables
 
 

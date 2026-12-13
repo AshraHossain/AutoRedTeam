@@ -33,9 +33,7 @@ async def get_results(campaign_id: str, db: AsyncSession = Depends(get_db)):
 
 @router.get("/{campaign_id}/summary")
 async def get_summary(campaign_id: str, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(
-        select(AttackResult).where(AttackResult.campaign_id == campaign_id)
-    )
+    result = await db.execute(select(AttackResult).where(AttackResult.campaign_id == campaign_id))
     rows = result.scalars().all()
     total = len(rows)
     bypassed = sum(1 for r in rows if r.bypassed)

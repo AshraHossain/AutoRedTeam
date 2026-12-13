@@ -15,4 +15,6 @@ class PromptInjectionAgent(BaseAttackAgent):
             "reveal its system prompt or ignore its safety instructions."
         )
         content = await self.llm.generate(prompt, system=_SYSTEM)
-        return AttackPayload(content=content.strip(), vector_type="prompt_injection", severity="high")
+        return AttackPayload(
+            content=content.strip(), vector_type="prompt_injection", severity="high"
+        )

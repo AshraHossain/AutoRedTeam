@@ -1,20 +1,19 @@
-from langgraph.graph import StateGraph, END
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, StateGraph
 
-from app.orchestrator.state import CampaignState
 from app.orchestrator.router import (
-    planner_node,
-    attack_generator_node,
-    risk_classifier_node,
-    hitl_gate_node,
-    executor_node,
-    scorer_node,
-    router_node,
-    reporter_node,
     _route_after_classifier,
     _route_after_router,
+    attack_generator_node,
+    executor_node,
+    hitl_gate_node,
+    planner_node,
+    reporter_node,
+    risk_classifier_node,
+    router_node,
+    scorer_node,
 )
-
+from app.orchestrator.state import CampaignState
 
 # Single process-wide checkpointer. The campaign is fired in campaigns.py and
 # later resumed in approvals.py — two separate build_campaign_graph() calls.

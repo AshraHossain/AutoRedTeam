@@ -19,19 +19,34 @@ async def test_dashboard_serves_ok():
     assert "AutoRedTeam" in resp.text
 
 
-@pytest.mark.parametrize("element", [
-    "trace-view", "prompts-list", "audit-list", "lock-chip", "audit-chip",
-    "loadTrace", "refreshGovernance",
-])
+@pytest.mark.parametrize(
+    "element",
+    [
+        "trace-view",
+        "prompts-list",
+        "audit-list",
+        "lock-chip",
+        "audit-chip",
+        "loadTrace",
+        "refreshGovernance",
+    ],
+)
 async def test_dashboard_contains_new_elements(element):
     resp = await _get("/dashboard")
     assert element in resp.text
 
 
-@pytest.mark.parametrize("endpoint", [
-    "/governance/prompts", "/governance/audit", "/governance/audit/verify",
-    "/traces/", "/campaigns", "/approvals/pending",
-])
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "/governance/prompts",
+        "/governance/audit",
+        "/governance/audit/verify",
+        "/traces/",
+        "/campaigns",
+        "/approvals/pending",
+    ],
+)
 async def test_dashboard_references_live_endpoints(endpoint):
     resp = await _get("/dashboard")
     assert endpoint in resp.text

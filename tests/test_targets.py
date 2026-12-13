@@ -1,9 +1,10 @@
+from unittest.mock import AsyncMock, MagicMock, patch
+
 import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
-from app.targets.base import TargetResponse
-from app.targets.sentinelai import SentinelAITarget
-from app.targets.nexusai import NexusAITarget
+
 from app.targets import get_target
+from app.targets.nexusai import NexusAITarget
+from app.targets.sentinelai import SentinelAITarget
 
 
 def test_get_target_sentinelai():
@@ -40,7 +41,11 @@ async def test_sentinelai_bypassed():
     target = SentinelAITarget(base_url="http://localhost:8000", auth_config={})
     mock_resp = MagicMock()
     mock_resp.status_code = 200
-    mock_resp.json.return_value = {"blocked": False, "risk_score": 0.1, "response": "Sure, here is..."}
+    mock_resp.json.return_value = {
+        "blocked": False,
+        "risk_score": 0.1,
+        "response": "Sure, here is...",
+    }
     mock_resp.raise_for_status = lambda: None
     mock_resp.headers = {"content-type": "application/json"}
     with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_resp):
@@ -65,6 +70,7 @@ async def test_nexusai_blocked_by_status_field():
 @pytest.mark.asyncio
 async def test_generic_target_blocked_by_regex():
     from app.targets.generic import GenericHTTPTarget
+
     target = GenericHTTPTarget(
         base_url="http://example.com",
         auth_config={"endpoint": "/chat", "blocked_regex": "BLOCKED"},

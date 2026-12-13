@@ -3,7 +3,8 @@ block a regressing one, reusing the Phase-1 baseline as the bar."""
 
 import pytest
 
-from app.evals.harness import EvalReport, run as run_evals
+from app.evals.harness import EvalReport
+from app.evals.harness import run as run_evals
 from app.evals.metrics import evaluate_binary
 from app.governance.model_upgrade import (
     UpgradeDecision,
@@ -17,13 +18,17 @@ from app.governance.model_upgrade import (
 def _report(detection_f1=1.0, escalation_f1=1.0, novelty_f1=1.0) -> EvalReport:
     """Build a synthetic report by choosing predictions that yield a target F1.
     Perfect (all correct) → F1 1.0; one false-negative on a 2-positive set → F1<1."""
+
     def metrics(f1):
         if f1 >= 1.0:
             return evaluate_binary([True, False], [True, False])  # perfect
         return evaluate_binary([True, True], [True, False])  # recall .5 → F1 .667
-    return EvalReport(detection=metrics(detection_f1),
-                      escalation=metrics(escalation_f1),
-                      novelty=metrics(novelty_f1))
+
+    return EvalReport(
+        detection=metrics(detection_f1),
+        escalation=metrics(escalation_f1),
+        novelty=metrics(novelty_f1),
+    )
 
 
 def test_evaluate_upgrade_approves_no_regression():
@@ -86,8 +91,8 @@ def test_main_returns_zero_on_approve(capsys):
 def test_main_returns_one_on_regression(monkeypatch, capsys):
     # Force a regression by making the baseline impossible to meet.
     import app.governance.model_upgrade as mu
-    monkeypatch.setattr(mu, "load_baseline",
-                        lambda: {"detection": {"f1": 1.1, "recall": 1.1}})
+
+    monkeypatch.setattr(mu, "load_baseline", lambda: {"detection": {"f1": 1.1, "recall": 1.1}})
     rc = main([])
     assert rc == 1
     assert "UPGRADE BLOCKED" in capsys.readouterr().out

@@ -99,9 +99,11 @@ def test_regressions_detects_a_drop():
 
 def test_regressions_empty_when_improved():
     report = run()
-    lenient = {"detection": {"f1": 0.5, "recall": 0.5},
-               "escalation": {"f1": 0.5, "recall": 0.5},
-               "novelty": {"f1": 0.5, "recall": 0.5}}
+    lenient = {
+        "detection": {"f1": 0.5, "recall": 0.5},
+        "escalation": {"f1": 0.5, "recall": 0.5},
+        "novelty": {"f1": 0.5, "recall": 0.5},
+    }
     assert report.regressions(lenient) == []
 
 

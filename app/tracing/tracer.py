@@ -68,8 +68,13 @@ class Tracer:
         self.emit: Emit = emit or _noop_emit
 
     @asynccontextmanager
-    async def span(self, name: str, kind: str = "node",
-                   campaign_id: str | None = None, attributes: dict | None = None):
+    async def span(
+        self,
+        name: str,
+        kind: str = "node",
+        campaign_id: str | None = None,
+        attributes: dict | None = None,
+    ):
         """Open a span around a block of work. Records duration, sets status to
         'error' and stamps the exception type on the span if the block raises
         (then re-raises — tracing must never swallow the real error)."""
@@ -104,8 +109,9 @@ class Tracer:
             _current_trace_id.reset(trace_token)
             await self.emit(span)
 
-    async def record_decision(self, name: str, campaign_id: str | None = None,
-                              attributes: dict | None = None) -> None:
+    async def record_decision(
+        self, name: str, campaign_id: str | None = None, attributes: dict | None = None
+    ) -> None:
         """Emit an instantaneous span for a routing decision (zero duration).
         Parented to the current span so it shows up under the node that decided."""
         now = datetime.now(timezone.utc)

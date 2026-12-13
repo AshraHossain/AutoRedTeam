@@ -35,8 +35,10 @@ def _print_report(report: EvalReport) -> None:
     print("-" * len(header))
     for name in ("detection", "escalation", "novelty"):
         m = d[name]
-        print(f"{name:<12} {m['precision']:>6.3f} {m['recall']:>7.3f} "
-              f"{m['f1']:>6.3f} {m['accuracy']:>6.3f} {m['support']:>8}")
+        print(
+            f"{name:<12} {m['precision']:>6.3f} {m['recall']:>7.3f} "
+            f"{m['f1']:>6.3f} {m['accuracy']:>6.3f} {m['support']:>8}"
+        )
 
 
 def _check_thresholds(report: EvalReport) -> list[str]:
@@ -44,15 +46,20 @@ def _check_thresholds(report: EvalReport) -> list[str]:
     for name, mins in THRESHOLDS.items():
         metrics = getattr(report, name)
         if not metrics.meets(**mins):
-            failures.append(f"{name} below threshold {mins}: "
-                            f"recall={metrics.recall:.3f} f1={metrics.f1:.3f}")
+            failures.append(
+                f"{name} below threshold {mins}: "
+                f"recall={metrics.recall:.3f} f1={metrics.f1:.3f}"
+            )
     return failures
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="AutoRedTeam eval harness")
-    parser.add_argument("--update-baseline", action="store_true",
-                        help="overwrite baseline.json with current metrics")
+    parser.add_argument(
+        "--update-baseline",
+        action="store_true",
+        help="overwrite baseline.json with current metrics",
+    )
     args = parser.parse_args(argv)
 
     report = run()

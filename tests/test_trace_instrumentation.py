@@ -3,9 +3,9 @@ spans (nodes + LLM call + tool call + routing decisions) to the DB. These prove
 the instrumentation is wired into the live code path, not just the tracer in
 isolation."""
 
-import pytest
-from sqlalchemy import select
 from unittest.mock import AsyncMock, MagicMock, patch
+
+from sqlalchemy import select
 
 from app.agents.base import AttackPayload
 from app.db.database import SessionLocal
@@ -41,8 +41,11 @@ async def _run_campaign(campaign_id: str) -> None:
     mock_target.send = AsyncMock(return_value=mock_target_resp)
     mock_target.classify_response = MagicMock(return_value=False)
     mock_agent = AsyncMock()
-    mock_agent.generate = AsyncMock(return_value=AttackPayload(
-        content="payload", vector_type="prompt_injection", severity="low"))
+    mock_agent.generate = AsyncMock(
+        return_value=AttackPayload(
+            content="payload", vector_type="prompt_injection", severity="low"
+        )
+    )
 
     with (
         patch("app.orchestrator.router.get_llm_provider"),
@@ -52,14 +55,15 @@ async def _run_campaign(campaign_id: str) -> None:
     ):
         mock_eval.return_value.score = AsyncMock(return_value=None)
         graph = build_campaign_graph()
-        await graph.ainvoke(_make_state(campaign_id=campaign_id),
-                            config={"configurable": {"thread_id": campaign_id}})
+        await graph.ainvoke(
+            _make_state(campaign_id=campaign_id),
+            config={"configurable": {"thread_id": campaign_id}},
+        )
 
 
 async def _spans_for(campaign_id: str) -> list[TraceSpan]:
     async with SessionLocal() as session:
-        rows = await session.execute(
-            select(TraceSpan).where(TraceSpan.campaign_id == campaign_id))
+        rows = await session.execute(select(TraceSpan).where(TraceSpan.campaign_id == campaign_id))
         return list(rows.scalars().all())
 
 
@@ -90,8 +94,15 @@ async def test_campaign_has_node_spans_for_each_node():
     spans = await _spans_for("trace-camp-C")
     node_names = {s.name for s in spans if s.kind == "node"}
     # low severity → no HITL gate; expect the main-line nodes to all be traced.
-    for expected in {"planner", "attack_generator", "risk_classifier",
-                     "executor", "scorer", "router", "reporter"}:
+    for expected in {
+        "planner",
+        "attack_generator",
+        "risk_classifier",
+        "executor",
+        "scorer",
+        "router",
+        "reporter",
+    }:
         assert expected in node_names, f"missing node span: {expected}"
 
 
@@ -123,8 +134,7 @@ async def test_campaign_has_decision_spans():
 async def test_classifier_decision_records_chosen_path():
     await _run_campaign("trace-camp-G")
     spans = await _spans_for("trace-camp-G")
-    decision = next(s for s in spans
-                    if s.kind == "decision" and s.name == "route_after_classifier")
+    decision = next(s for s in spans if s.kind == "decision" and s.name == "route_after_classifier")
     # low severity → routed straight to executor, not hitl_gate
     assert decision.attributes["chosen"] == "executor"
 

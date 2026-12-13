@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, func
@@ -12,12 +12,19 @@ def _uuid() -> str:
     return str(uuid.uuid4())
 
 
+def utcnow_naive() -> datetime:
+    """Naive UTC timestamp matching SQLite roundtrip semantics (tzinfo stripped)."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 class Target(Base):
     __tablename__ = "targets"
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
     name: Mapped[str] = mapped_column(String, nullable=False)
-    adapter_type: Mapped[str] = mapped_column(String, nullable=False)  # sentinelai | nexusai | generic
+    adapter_type: Mapped[str] = mapped_column(
+        String, nullable=False
+    )  # sentinelai | nexusai | generic
     base_url: Mapped[str] = mapped_column(String, nullable=False)
     auth_config: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

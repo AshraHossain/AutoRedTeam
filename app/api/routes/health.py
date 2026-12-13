@@ -1,5 +1,5 @@
 from fastapi import APIRouter
-from prometheus_client import Counter, generate_latest, CONTENT_TYPE_LATEST
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, generate_latest
 from starlette.responses import Response
 
 router = APIRouter()

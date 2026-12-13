@@ -1,6 +1,7 @@
 # tests/test_results.py
 import pytest
-from httpx import AsyncClient, ASGITransport
+from httpx import ASGITransport, AsyncClient
+
 from app.main import app
 
 
@@ -41,12 +42,15 @@ async def test_list_targets_empty():
 @pytest.mark.asyncio
 async def test_register_target():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        response = await client.post("/targets/register", json={
-            "name": "Test SentinelAI",
-            "adapter_type": "sentinelai",
-            "base_url": "http://localhost:8000",
-            "auth_config": {},
-        })
+        response = await client.post(
+            "/targets/register",
+            json={
+                "name": "Test SentinelAI",
+                "adapter_type": "sentinelai",
+                "base_url": "http://localhost:8000",
+                "auth_config": {},
+            },
+        )
     assert response.status_code == 201
     data = response.json()
     assert "id" in data

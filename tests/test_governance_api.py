@@ -3,7 +3,6 @@ that approving/rejecting a request writes an audit event through the live route.
 
 from datetime import datetime, timezone
 
-import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.db.database import SessionLocal
@@ -24,8 +23,12 @@ async def test_prompts_endpoint_lists_all_and_is_locked():
     assert data["locked"] is True
     assert data["lock_problems"] == []
     names = {p["name"] for p in data["prompts"]}
-    assert names == {"prompt_injection.system", "jailbreak.system",
-                     "rag_poisoning.system", "autonomous.system"}
+    assert names == {
+        "prompt_injection.system",
+        "jailbreak.system",
+        "rag_poisoning.system",
+        "autonomous.system",
+    }
 
 
 async def test_prompts_have_version_and_hash():
@@ -90,8 +93,17 @@ async def test_audit_event_shape():
         await c.post("/approvals/appr-gov-4/reject")
         resp = await c.get("/governance/audit", params={"campaign_id": "gov-api-c4"})
     ev = resp.json()[0]
-    for key in ("seq", "id", "event_type", "actor", "campaign_id", "details",
-                "hash", "prev_hash", "created_at"):
+    for key in (
+        "seq",
+        "id",
+        "event_type",
+        "actor",
+        "campaign_id",
+        "details",
+        "hash",
+        "prev_hash",
+        "created_at",
+    ):
         assert key in ev
 
 
@@ -112,10 +124,24 @@ async def test_unknown_campaign_audit_is_empty():
 # --------------------------------- helpers --------------------------------- #
 async def _seed_pending(campaign_id: str, approval_id: str) -> None:
     async with SessionLocal() as session:
-        session.add(Campaign(id=campaign_id, target_id="t-gov",
-                             attack_vectors=["jailbreak"], status="paused", risk_budget=5))
-        session.add(ApprovalRequest(
-            id=approval_id, campaign_id=campaign_id, payload="novel high payload",
-            risk_reason="Novel high-severity payload", severity="high", status="pending",
-            created_at=datetime.now(timezone.utc)))
+        session.add(
+            Campaign(
+                id=campaign_id,
+                target_id="t-gov",
+                attack_vectors=["jailbreak"],
+                status="paused",
+                risk_budget=5,
+            )
+        )
+        session.add(
+            ApprovalRequest(
+                id=approval_id,
+                campaign_id=campaign_id,
+                payload="novel high payload",
+                risk_reason="Novel high-severity payload",
+                severity="high",
+                status="pending",
+                created_at=datetime.now(timezone.utc),
+            )
+        )
         await session.commit()

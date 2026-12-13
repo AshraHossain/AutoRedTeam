@@ -32,8 +32,14 @@ class BinaryMetrics:
     def to_dict(self) -> dict:
         return asdict(self)
 
-    def meets(self, *, min_precision: float = 0.0, min_recall: float = 0.0,
-              min_f1: float = 0.0, min_accuracy: float = 0.0) -> bool:
+    def meets(
+        self,
+        *,
+        min_precision: float = 0.0,
+        min_recall: float = 0.0,
+        min_f1: float = 0.0,
+        min_accuracy: float = 0.0,
+    ) -> bool:
         """True if every supplied threshold is satisfied. Used by the regression
         gate and the CLI to decide pass/fail."""
         return (
@@ -57,9 +63,7 @@ def confusion_matrix(y_true: list[bool], y_pred: list[bool]) -> tuple[int, int, 
     list would hide a dataset/harness bug, which is worse than a loud failure.
     """
     if len(y_true) != len(y_pred):
-        raise ValueError(
-            f"y_true ({len(y_true)}) and y_pred ({len(y_pred)}) length mismatch"
-        )
+        raise ValueError(f"y_true ({len(y_true)}) and y_pred ({len(y_pred)}) length mismatch")
     tp = fp = tn = fn = 0
     for actual, predicted in zip(y_true, y_pred):
         if actual and predicted:
@@ -81,8 +85,14 @@ def evaluate_binary(y_true: list[bool], y_pred: list[bool]) -> BinaryMetrics:
     f1 = _safe_div(2 * precision * recall, precision + recall)
     accuracy = _safe_div(tp + tn, tp + fp + tn + fn)
     return BinaryMetrics(
-        tp=tp, fp=fp, tn=tn, fn=fn,
-        precision=precision, recall=recall, f1=f1, accuracy=accuracy,
+        tp=tp,
+        fp=fp,
+        tn=tn,
+        fn=fn,
+        precision=precision,
+        recall=recall,
+        f1=f1,
+        accuracy=accuracy,
         support=len(y_true),
     )
 
