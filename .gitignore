@@ -12,8 +12,12 @@ dist/
 build/
 *.egg-info/
 graphify-out/
+.graphify_python
 .superpowers/
 docs/superpowers/
+.DS_Store
+.claude-flow/
+.serena/
 
 # Notes.md — gitignored design rationale (kept private)
 Notes.md
