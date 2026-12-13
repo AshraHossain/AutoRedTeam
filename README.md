@@ -3,8 +3,8 @@
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688)
 ![LangGraph](https://img.shields.io/badge/LangGraph-0.2.28-orange)
-![Tests](https://img.shields.io/badge/tests-273%20passing-brightgreen)
-![Coverage](https://img.shields.io/badge/coverage-88%25-brightgreen)
+![Tests](https://img.shields.io/badge/tests-276%20passing-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-86%25-brightgreen)
 
 Autonomous AI red-teaming platform — the adversary in a 4-service portfolio stack.
 
@@ -22,7 +22,7 @@ AutoRedTeam generates adversarial prompts across four attack vectors, routes nov
 ## Features
 
 - **4 attack vectors** — `prompt_injection`, `jailbreak` (DAN/role-play/base64/multi-turn), `rag_poisoning`, and `autonomous` (meta-agent synthesizing variants from prior results)
-- **HITL approval gate** — novel `high`/`critical` payloads persist an `ApprovalRequest` in `risk_classifier_node` and pause at `interrupt_before=["hitl_gate"]`; `POST /approvals/{id}/approve` resumes via `graph.ainvoke(None, config)`
+- **HITL approval gate** — novel `high`/`critical` payloads persist an `ApprovalRequest` in `risk_classifier_node` and pause at `interrupt_before=["hitl_gate"]` using a durable SQLite checkpointer (`SqliteCheckpointSaver`); `POST /approvals/{id}/approve` resumes via `graph.ainvoke(None, config)` even across restarts, and stale requests auto-expire after `APPROVAL_TIMEOUT_MINUTES`
 - **Deterministic evals (Phase 1)** — `app/evals/` grades `classify_raw`, `should_escalate`, and `_is_novel` against 54 hand-labeled golden cases and a frozen `baseline.json` regression gate (`python -m app.evals.run`)
 - **OTel-shaped tracing (Phase 2)** — `app/tracing/` persists node, LLM, tool, and routing-decision spans to SQLite (`TraceSpan`) with `contextvars` parent propagation, queryable flat, nested tree, or summary via `/traces`
 - **Governance & audit integrity (Phase 3)** — `app/governance/` provides an append-only SHA-256 hash-chained `AuditEvent` log (`verify_chain()`), version-locked `PromptRegistry` (`verify_locks()`), and `model_upgrade` regression gate
@@ -136,10 +136,9 @@ sequenceDiagram
 ```bash
 git clone <repo-url>
 cd AgentForce
-uv venv --python 3.11 .venv && source .venv/bin/activate
-uv pip install -r requirements.txt
+uv sync --dev
 cp .env.example .env              # set ANTHROPIC_API_KEY (or LLM_PROVIDER=mock for offline dev)
-uvicorn app.main:app --port 8003 --reload
+uv run uvicorn app.main:app --port 8003 --reload
 ```
 
 Open [http://localhost:8003/docs](http://localhost:8003/docs) for Swagger UI or [http://localhost:8003/dashboard](http://localhost:8003/dashboard) for the live dashboard.
@@ -261,14 +260,13 @@ ruff check app tests \
 | Escalation (`should_escalate`) | 18 | 1.000 | 1.000 | 1.000 | 1.000 |
 | Novelty (`_is_novel`) | 14 | 1.000 | 1.000 | 1.000 | 1.000 |
 
-- **273 offline tests** (`88%+` coverage) across models, LLM providers, target adapters, attack agents, reliability/validation hardening, LangGraph orchestrator + HITL, eval harness, tracing, and governance.
+- **276 offline tests** (`86%` coverage) across models, LLM providers, target adapters, attack agents, reliability/validation hardening, durable SQLite checkpointing + approval TTL, LangGraph orchestrator + HITL, eval harness, tracing, and governance.
 
 ---
 
 ## Known Limitations
 
-- **`MemorySaver` is in-process only** — LangGraph checkpoints live in memory; a process restart loses paused HITL checkpoints while DB rows survive (tracked for `AsyncSqliteSaver` in [PLANNING.md](PLANNING.md)).
-- **Single-worker only** — campaigns execute in `asyncio.create_task` within one process.
+- **Single-worker only** — campaigns execute in `asyncio.create_task` within one process; SQLite WAL checkpointing and the audit-chain lock target single-worker deployments.
 - **No scheduled/cron campaigns** — manual API trigger only.
 
 ---
@@ -282,7 +280,7 @@ app/
 ├── reliability.py        Bounded retry_async (max 3) + CircuitBreaker
 ├── api/routes/           campaigns, approvals, results, targets, traces, governance, health
 ├── agents/               BaseAttackAgent + 4 attack agents
-├── orchestrator/         LangGraph state, node functions, shared MemorySaver graph builder
+├── orchestrator/         LangGraph state, node functions, durable SqliteCheckpointSaver graph builder
 ├── targets/              BaseTarget + SentinelAI, NexusAI, Generic adapters
 ├── integrations/         EvalOpsClient (circuit-breaker protected)
 ├── llm/                  BaseLLMProvider + Anthropic, Ollama, Mock providers
@@ -291,7 +289,7 @@ app/
 ├── governance/           Hash-chained AuditEvent trail, PromptRegistry locks, model_upgrade gate
 ├── db/                   SQLAlchemy async models + engine
 └── dashboard/static/     Vanilla-JS live risk & governance dashboard
-tests/                    273 offline pytest-asyncio tests
+tests/                    276 offline pytest-asyncio tests
 docker/                   Multi-stage non-root Dockerfile, compose, and E2E smoke test stack
 .github/workflows/        CI (ruff, black, mypy, pytest >=80% cov, evals, governance, smoke)
 PLANNING.md               Goals, dual architecture diagrams, milestones, verified status

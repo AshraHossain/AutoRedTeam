@@ -4,12 +4,14 @@
 > Inherits global workflow and engineering rules from `~/.agents/AGENTS.md` and `~/.agents/PARTNERSHIP_PROTOCOL.md`.
 
 ## Source of Truth
+
 - **Plan & Architecture:** [PLANNING.md](PLANNING.md); historical build plan in `docs/superpowers/plans/` (gitignored)
 - **Knowledge Graph:** `graphify-out/GRAPH_REPORT.md` (refresh via `/graphify` at session start, after 3+ file changes, and before commits)
 - **Partnership Contract:** `~/.agents/PARTNERSHIP_PROTOCOL.md`
 
 ## Repo Commands
-- **Install:** `pip install -r requirements.txt` *(future target: `uv` + `pyproject.toml` + `uv.lock`)*
+
+- **Install:** `uv sync --dev` *(or `pip install -r requirements.txt`)*
 - **Dev / Run:** `uvicorn app.main:app --port 8003 --reload`
 - **Lint & Format:** `ruff check app tests && black --check app tests`
 - **Typecheck:** `mypy app` *(or Pyright LSP)*
@@ -17,6 +19,7 @@
 - **Eval Regression Gate:** `python -m app.evals.run` *(exits 1 on regression against frozen `app/evals/baseline.json`)*
 - **Model/Prompt Upgrade Gate:** `python -m app.governance.model_upgrade`
 - **Docker E2E Smoke Test:**
+
   ```bash
   docker compose -f docker/smoke/docker-compose.smoke.yml up --build \
     --abort-on-container-exit --exit-code-from smoke-runner
@@ -44,7 +47,7 @@
 ## Stack
 
 - **FastAPI 0.115** — `asynccontextmanager` lifespan, `ASGITransport` for tests
-- **LangGraph 0.2.28** — 8-node campaign graph, `MemorySaver`, `interrupt_before=["hitl_gate"]`
+- **LangGraph 0.2.28** — 8-node campaign graph, `SqliteCheckpointSaver` (durable WAL SQLite), `interrupt_before=["hitl_gate"]`
 - **LangGraph resume API** — `graph.ainvoke(None, config=config)` (NOT `Command(resume=...)` — that requires ≥ 0.3)
 - **SQLAlchemy 2.0 async** — `Mapped[T]`, `mapped_column`, `create_async_engine`
 - **Anthropic** `claude-sonnet-4-6` as attacker LLM; `settings.anthropic_api_key` is `SecretStr` → call `.get_secret_value()`
@@ -169,9 +172,4 @@ Verified PASS both locally and in Docker. See `docker/smoke/README.md`.
 ## Known Limitations (still open)
 
 - No scheduled/cron campaigns
-- `MemorySaver` is in-process only — a restart still loses in-flight (paused)
-  campaign state. Persisted rows survive; a paused HITL campaign cannot be
-  resumed after a restart. (A `SqliteSaver` checkpointer would close this gap.)
-- Single-worker only (no distributed execution); the shared in-process
-  checkpointer does not span workers.
-- `ApprovalRequest` rows must be manually cleaned up after decide (no auto-TTL)
+- Single-worker only (no distributed execution); SQLite WAL checkpointer and in-process audit lock target single-worker deployments.

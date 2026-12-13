@@ -142,30 +142,30 @@ sequenceDiagram
   - **P0.3 Reliability & Failure Visibility:** Replaced silent `except Exception: pass` in `app/api/routes/campaigns.py` with persisted `status="failed"` + `campaign.failed` trace decision; added `app/reliability.py` (`retry_async` max 3 attempts + `CircuitBreaker`) across LLM providers, target adapters, and `EvalOpsClient`.
   - **P1.1 Docker Hardening:** Added root `.dockerignore`, pinned `python:3.11.11-slim-bookworm` in multi-stage non-root `docker/Dockerfile` with `HEALTHCHECK`, fixed `docker/docker-compose.yml` volume/DB path (`/app/data/autoredteam.db`) and dropped deprecated `version:`.
   - **P1.2 CI Release Gates:** Added `mypy app`, `--cov-fail-under=80`, `python -m app.evals.run`, `python -m app.governance.model_upgrade`, and PR Docker smoke job to `.github/workflows/ci.yml`.
-- [ ] **M6 — P2 Packaging, Docs Parity & Durable Persistence (In Progress):**
-  - [x] Update `README.md` (actual 273 test count, Phases 1–3, `/traces`, `/governance`, `MockProvider`, dual Mermaid diagrams).
+- [x] **M6 — P2 Packaging, Docs Parity & Durable Persistence:**
+  - [x] Update `README.md` (276 tests, Phases 1–3, `/traces`, `/governance`, `MockProvider`, dual Mermaid diagrams).
   - [x] Standardize naive UTC helper (`utcnow_naive()`) across DB writes (`approvals.py`, `router.py`, `campaigns.py`).
   - [x] Repo hygiene: add `.DS_Store`, `.claude-flow/`, `.serena/`, `.graphify_python` to `.gitignore` and remove stale root artifacts.
-  - [ ] Migrate dependency management to `uv` (`[project]` in `pyproject.toml` + `uv.lock`) and mark unit/integration tests.
-  - [ ] Replace in-process `MemorySaver` with `AsyncSqliteSaver` so paused HITL campaigns survive restarts; add `ApprovalRequest` TTL cleanup.
+  - [x] Migrate dependency management to `uv` (`[project]` + `[dependency-groups]` in `pyproject.toml` + `uv.lock`) and register `unit`/`integration` pytest markers.
+  - [x] Replace in-process `MemorySaver` with durable SQLite `SqliteCheckpointSaver` (`app/orchestrator/checkpointer.py`) so paused HITL campaigns survive restarts; enforce `APPROVAL_TIMEOUT_MINUTES` auto-expiry (`expire_stale_approvals()`).
 
 ## 5. Known Gaps & Verified Status (2026-12-13)
 
 | Check | Status | Verified Output / Finding |
 |---|---|---|
 | `.venv/bin/ruff check app tests` | **PASS** | `All checks passed!` (0 errors) |
-| `.venv/bin/black --check app tests` | **PASS** | `75 files would be left unchanged.` |
-| `.venv/bin/mypy app` | **PASS** | `Success: no issues found in 49 source files` |
-| `.venv/bin/pytest tests/ -q --cov=app --cov-fail-under=80` | **PASS** | `273 passed in 3.00s`, `88.41%` coverage (offline) |
+| `.venv/bin/black --check app tests` | **PASS** | `77 files would be left unchanged.` |
+| `.venv/bin/mypy app` | **PASS** | `Success: no issues found in 50 source files` |
+| `.venv/bin/pytest tests/ -q --cov=app --cov-fail-under=80` | **PASS** | `276 passed in 2.57s`, `85.89%` coverage (offline) |
 | `.venv/bin/python -m app.evals.run` | **PASS** | `1.000` P/R/F1 across Detection, Escalation, Novelty |
 | `.venv/bin/python -m app.governance.model_upgrade` | **PASS** | `UPGRADE APPROVED: no regression vs baseline.` |
 | `verify_locks()` | **PASS** | `PROMPTS_LOCKED_OK` |
-| Docker E2E Smoke Test | `not verified` (this session) | Run `docker compose -f docker/smoke/docker-compose.smoke.yml up --build --abort-on-container-exit --exit-code-from smoke-runner` to verify hardened Dockerfile |
+| `uv lock` | **PASS** | `Resolved 89 packages` (`uv.lock` synced with `pyproject.toml`) |
+| Docker E2E Smoke Test | `not verified` (this session) | Local Docker daemon not running (`docker.sock` absent); run in CI or after starting Docker Desktop |
 
 **Remaining Architectural Risks & Mitigations:**
-- **In-process `MemorySaver`:** Process restarts drop paused HITL checkpoints → migrate to `AsyncSqliteSaver` in M6.
-- **Timezone mismatch in non-audit DB writes:** `approvals.py` / `router.py` / `campaigns.py` write tz-aware UTC while SQLite strips `tzinfo` → standardize naive UTC helper in M6.
-- **`README.md` drift:** Still documents 42 tests and omits Phases 1–3 + dual Mermaid diagrams → update in M6.
+- **Single-worker deployment boundary:** SQLite WAL checkpointing and process-wide audit `asyncio.Lock` target single-worker deployments → migrate to Postgres checkpointer + DB row locking if scaling horizontally.
+- **Docker smoke test pending local daemon:** Hardened Dockerfile/compose awaits Docker Desktop start or CI PR run to verify.
 
 ## 6. Definition of Done (Per Milestone)
 
