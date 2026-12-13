@@ -161,20 +161,19 @@ sequenceDiagram
 | `.venv/bin/python -m app.governance.model_upgrade` | **PASS** | `UPGRADE APPROVED: no regression vs baseline.` |
 | `verify_locks()` | **PASS** | `PROMPTS_LOCKED_OK` |
 | `uv lock` | **PASS** | `Resolved 89 packages` (`uv.lock` synced with `pyproject.toml`) |
-| Docker E2E Smoke Test | `not verified` (this session) | Local Docker daemon not running (`docker.sock` absent); run in CI or after starting Docker Desktop |
+| Docker E2E Smoke Test | **PASS** | `smoke-runner-1 exited with code 0` on hardened multi-stage non-root image (`echo-1`, `autoredteam-1`, `smoke-runner-1` all exit `0`) |
 
 **Remaining Architectural Risks & Mitigations:**
 - **Single-worker deployment boundary:** SQLite WAL checkpointing and process-wide audit `asyncio.Lock` target single-worker deployments → migrate to Postgres checkpointer + DB row locking if scaling horizontally.
-- **Docker smoke test pending local daemon:** Hardened Dockerfile/compose awaits Docker Desktop start or CI PR run to verify.
 
 ## 6. Definition of Done (Per Milestone)
 
-- [ ] Local reproducible environment created (`.venv` / `uv`) and all checks verified with real command output.
-- [ ] `ruff check app tests`, `black --check app tests`, and `mypy app` pass with zero errors.
-- [ ] `pytest tests/ -v --cov=app --cov-fail-under=80` passes offline with zero skipped/deleted tests.
-- [ ] `python -m app.evals.run` and `python -m app.governance.model_upgrade` exit `0` with locked prompts (`verify_locks()`).
-- [ ] Docker smoke test passes (`docker compose -f docker/smoke/docker-compose.smoke.yml up --build --abort-on-container-exit --exit-code-from smoke-runner`).
-- [ ] `PLANNING.md`, `README.md`, `AGENTS.md`, and `graphify-out/GRAPH_REPORT.md` updated in the same change.
+- [x] Local reproducible environment created (`.venv` / `uv`) and all checks verified with real command output.
+- [x] `ruff check app tests`, `black --check app tests`, and `mypy app` pass with zero errors.
+- [x] `pytest tests/ -v --cov=app --cov-fail-under=80` passes offline with zero skipped/deleted tests (`281` passed, `91.95%` coverage).
+- [x] `python -m app.evals.run` and `python -m app.governance.model_upgrade` exit `0` with locked prompts (`verify_locks()`).
+- [x] Docker smoke test passes (`docker compose -f docker/smoke/docker-compose.smoke.yml up --build --abort-on-container-exit --exit-code-from smoke-runner` → exit `0`).
+- [x] `PLANNING.md`, `README.md`, `AGENTS.md`, and `graphify-out/GRAPH_REPORT.md` updated in the same change.
 
 ## 7. Rollback Plan
 
