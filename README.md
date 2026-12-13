@@ -3,8 +3,8 @@
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688)
 ![LangGraph](https://img.shields.io/badge/LangGraph-0.2.28-orange)
-![Tests](https://img.shields.io/badge/tests-276%20passing-brightgreen)
-![Coverage](https://img.shields.io/badge/coverage-86%25-brightgreen)
+![Tests](https://img.shields.io/badge/tests-281%20passing-brightgreen)
+![Coverage](https://img.shields.io/badge/coverage-92%25-brightgreen)
 
 Autonomous AI red-teaming platform — the adversary in a 4-service portfolio stack.
 
@@ -260,7 +260,7 @@ ruff check app tests \
 | Escalation (`should_escalate`) | 18 | 1.000 | 1.000 | 1.000 | 1.000 |
 | Novelty (`_is_novel`) | 14 | 1.000 | 1.000 | 1.000 | 1.000 |
 
-- **276 offline tests** (`86%` coverage) across models, LLM providers, target adapters, attack agents, reliability/validation hardening, durable SQLite checkpointing + approval TTL, LangGraph orchestrator + HITL, eval harness, tracing, and governance.
+- **281 offline tests** (`92%` coverage) across models, LLM providers, target adapters, attack agents, reliability/validation hardening, durable SQLite checkpointing + approval TTL, LangGraph orchestrator + HITL, eval harness, tracing, and governance.
 
 ---
 
@@ -289,7 +289,7 @@ app/
 ├── governance/           Hash-chained AuditEvent trail, PromptRegistry locks, model_upgrade gate
 ├── db/                   SQLAlchemy async models + engine
 └── dashboard/static/     Vanilla-JS live risk & governance dashboard
-tests/                    276 offline pytest-asyncio tests
+tests/                    281 offline pytest-asyncio tests
 docker/                   Multi-stage non-root Dockerfile, compose, and E2E smoke test stack
 .github/workflows/        CI (ruff, black, mypy, pytest >=80% cov, evals, governance, smoke)
 PLANNING.md               Goals, dual architecture diagrams, milestones, verified status

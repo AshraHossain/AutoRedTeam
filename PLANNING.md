@@ -154,9 +154,9 @@ sequenceDiagram
 | Check | Status | Verified Output / Finding |
 |---|---|---|
 | `.venv/bin/ruff check app tests` | **PASS** | `All checks passed!` (0 errors) |
-| `.venv/bin/black --check app tests` | **PASS** | `77 files would be left unchanged.` |
+| `.venv/bin/black --check app tests` | **PASS** | `78 files would be left unchanged.` |
 | `.venv/bin/mypy app` | **PASS** | `Success: no issues found in 50 source files` |
-| `.venv/bin/pytest tests/ -q --cov=app --cov-fail-under=80` | **PASS** | `276 passed in 2.57s`, `85.89%` coverage (offline) |
+| `.venv/bin/pytest tests/ -q --cov=app --cov-fail-under=80` | **PASS** | `281 passed`, `91.95%` coverage (offline) |
 | `.venv/bin/python -m app.evals.run` | **PASS** | `1.000` P/R/F1 across Detection, Escalation, Novelty |
 | `.venv/bin/python -m app.governance.model_upgrade` | **PASS** | `UPGRADE APPROVED: no regression vs baseline.` |
 | `verify_locks()` | **PASS** | `PROMPTS_LOCKED_OK` |
