@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.config import settings
 from app.db.database import SessionLocal, get_db
 from app.db.models import Campaign, Target, utcnow_naive
 from app.orchestrator.graph import build_campaign_graph
@@ -19,6 +20,43 @@ logger = logging.getLogger(__name__)
 
 AttackVector = Literal["prompt_injection", "jailbreak", "rag_poisoning", "autonomous"]
 
+_ACTIVE_TASKS: set[asyncio.Task[None]] = set()
+_SEMAPHORE: asyncio.Semaphore | None = None
+_SEMAPHORE_LOOP: asyncio.AbstractEventLoop | None = None
+
+
+def _get_semaphore() -> asyncio.Semaphore:
+    global _SEMAPHORE, _SEMAPHORE_LOOP
+    loop = asyncio.get_running_loop()
+    if _SEMAPHORE is None or _SEMAPHORE_LOOP is not loop:
+        _SEMAPHORE = asyncio.Semaphore(max(1, settings.max_concurrent_campaigns))
+        _SEMAPHORE_LOOP = loop
+    return _SEMAPHORE
+
+
+def reset_campaign_semaphore() -> None:
+    global _SEMAPHORE, _SEMAPHORE_LOOP
+    _SEMAPHORE = None
+    _SEMAPHORE_LOOP = None
+
+
+def spawn_campaign_task(campaign_id: str, state: CampaignState) -> asyncio.Task[None]:
+    """Launch a tracked background campaign task that auto-cleans on completion."""
+    task: asyncio.Task[None] = asyncio.create_task(_run_campaign(campaign_id, state))
+    _ACTIVE_TASKS.add(task)
+    task.add_done_callback(_ACTIVE_TASKS.discard)
+    return task
+
+
+async def cancel_active_campaigns() -> int:
+    """Cancel and await all tracked background campaign tasks during shutdown."""
+    tasks = list(_ACTIVE_TASKS)
+    for task in tasks:
+        task.cancel()
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
+    return len(tasks)
+
 
 class RunCampaignRequest(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -29,27 +67,31 @@ class RunCampaignRequest(BaseModel):
 
 
 async def _run_campaign(campaign_id: str, state: CampaignState) -> None:
-    graph = build_campaign_graph()
-    config = {"configurable": {"thread_id": campaign_id}}
-    try:
-        await graph.ainvoke(state, config=config)
-    except Exception as exc:
-        logger.exception("Campaign %s failed in background execution", campaign_id)
+    async with _get_semaphore():
+        graph = build_campaign_graph()
+        config = {"configurable": {"thread_id": campaign_id}}
         try:
-            async with SessionLocal() as session:
-                campaign = await session.get(Campaign, campaign_id)
-                if campaign and campaign.status not in ("completed", "cancelled"):
-                    campaign.status = "failed"
-                    campaign.error = type(exc).__name__
-                    campaign.completed_at = utcnow_naive()
-                    await session.commit()
-            await get_tracer().record_decision(
-                name="campaign.failed",
-                campaign_id=campaign_id,
-                attributes={"error_type": type(exc).__name__},
-            )
-        except Exception:
-            logger.exception("Failed to persist failure state for campaign %s", campaign_id)
+            await graph.ainvoke(state, config=config)
+        except asyncio.CancelledError:
+            logger.info("Campaign %s cancelled during shutdown", campaign_id)
+            raise
+        except Exception as exc:
+            logger.exception("Campaign %s failed in background execution", campaign_id)
+            try:
+                async with SessionLocal() as session:
+                    campaign = await session.get(Campaign, campaign_id)
+                    if campaign and campaign.status not in ("completed", "cancelled"):
+                        campaign.status = "failed"
+                        campaign.error = type(exc).__name__
+                        campaign.completed_at = utcnow_naive()
+                        await session.commit()
+                await get_tracer().record_decision(
+                    name="campaign.failed",
+                    campaign_id=campaign_id,
+                    attributes={"error_type": type(exc).__name__},
+                )
+            except Exception:
+                logger.exception("Failed to persist failure state for campaign %s", campaign_id)
 
 
 @router.post("/run", status_code=202)
@@ -85,7 +127,7 @@ async def run_campaign(body: RunCampaignRequest, db: AsyncSession = Depends(get_
         error=None,
         prior_payloads=[],
     )
-    asyncio.create_task(_run_campaign(campaign_id, state))
+    spawn_campaign_task(campaign_id, state)
     return {"campaign_id": campaign_id, "status": "pending"}
 
 

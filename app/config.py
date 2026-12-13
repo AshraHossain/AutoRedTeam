@@ -18,6 +18,7 @@ class Settings(BaseSettings):
 
     port: int = 8003
     approval_timeout_minutes: int = 60
+    max_concurrent_campaigns: int = 5
 
 
 settings = Settings()

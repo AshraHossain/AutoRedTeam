@@ -12,7 +12,10 @@ from app.db.database import create_tables
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await create_tables()
-    yield
+    try:
+        yield
+    finally:
+        await campaigns.cancel_active_campaigns()
 
 
 app = FastAPI(title="AutoRedTeam", version="1.0.0", lifespan=lifespan)

@@ -245,3 +245,98 @@ async def test_generic_target_retries_transient_http_error():
         resp = await target.send("payload")
     assert resp.blocked is True
     assert mock_post.await_count == 2
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_campaign_task_registry_tracks_and_cancels_on_shutdown():
+    import asyncio
+
+    from app.api.routes.campaigns import (
+        _ACTIVE_TASKS,
+        cancel_active_campaigns,
+        spawn_campaign_task,
+    )
+
+    started = asyncio.Event()
+
+    async def _slow_run(_cid: str, _state: CampaignState) -> None:
+        started.set()
+        await asyncio.sleep(60)
+
+    state = CampaignState(
+        campaign_id="c-shutdown",
+        target_id="t-1",
+        target_adapter_type="sentinelai",
+        target_base_url="http://localhost:8000",
+        target_auth_config={},
+        attack_vectors=["jailbreak"],
+        current_vector_index=0,
+        results=[],
+        pending_approval_id=None,
+        risk_budget_remaining=1,
+        status="running",
+        error=None,
+        prior_payloads=[],
+    )
+    with patch("app.api.routes.campaigns._run_campaign", side_effect=_slow_run):
+        task = spawn_campaign_task("c-shutdown", state)
+        await started.wait()
+        assert task in _ACTIVE_TASKS
+        cancelled = await cancel_active_campaigns()
+        assert cancelled >= 1
+        assert task.cancelled()
+        assert task not in _ACTIVE_TASKS
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_campaign_concurrency_semaphore_caps_parallel_runs(monkeypatch):
+    import asyncio
+
+    from app.api.routes import campaigns as camp_mod
+
+    monkeypatch.setattr(camp_mod.settings, "max_concurrent_campaigns", 2)
+    camp_mod.reset_campaign_semaphore()
+
+    active = 0
+    peak = 0
+
+    async def _fake_ainvoke(*_args, **_kwargs):
+        nonlocal active, peak
+        active += 1
+        peak = max(peak, active)
+        await asyncio.sleep(0.05)
+        active -= 1
+        return {"status": "completed"}
+
+    fake_graph = MagicMock()
+    fake_graph.ainvoke = _fake_ainvoke
+
+    def _state(cid: str) -> CampaignState:
+        return CampaignState(
+            campaign_id=cid,
+            target_id="t-1",
+            target_adapter_type="sentinelai",
+            target_base_url="http://localhost:8000",
+            target_auth_config={},
+            attack_vectors=["jailbreak"],
+            current_vector_index=0,
+            results=[],
+            pending_approval_id=None,
+            risk_budget_remaining=1,
+            status="running",
+            error=None,
+            prior_payloads=[],
+        )
+
+    with patch("app.api.routes.campaigns.build_campaign_graph", return_value=fake_graph):
+        await asyncio.gather(
+            camp_mod._run_campaign("c-cap-1", _state("c-cap-1")),
+            camp_mod._run_campaign("c-cap-2", _state("c-cap-2")),
+            camp_mod._run_campaign("c-cap-3", _state("c-cap-3")),
+            camp_mod._run_campaign("c-cap-4", _state("c-cap-4")),
+        )
+
+    assert peak == 2
+    camp_mod.reset_campaign_semaphore()
