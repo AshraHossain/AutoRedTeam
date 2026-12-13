@@ -6,9 +6,8 @@ actionable items and holds the backlog.
 
 ## In progress / next up
 
-- [ ] Migrate CI (`.github/workflows/`) from `pip install -r requirements.txt`
-      to `uv sync --extra dev` / `uv run pytest` now that `pyproject.toml` +
-      `uv.lock` are the authoritative dependency source
+- [x] Migrate CI (`.github/workflows/ci.yml`) from `pip install -r requirements.txt`
+      to `uv sync --dev --frozen` / `uv run` and add `master` branch trigger
 - [ ] Live 4-service portfolio validation run (SentinelAI/NexusAI/EvalOps all
       reachable) — the Docker smoke test already covers the flow with a mock
       target + mock LLM, so this is optional hardening, not a blocker

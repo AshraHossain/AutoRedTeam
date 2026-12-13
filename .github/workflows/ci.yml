@@ -2,34 +2,35 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [master, main, dev]
   pull_request:
-    branches: [main]
+    branches: [master, main]
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v4
         with:
+          enable-cache: true
           python-version: "3.11"
-      - name: Install dependencies
-        run: pip install -r requirements.txt
+      - name: Install dependencies (locked)
+        run: uv sync --dev --frozen
       - name: Lint & Format
         run: |
-          ruff check app tests
-          black --check app tests
+          uv run ruff check app tests
+          uv run black --check app tests
       - name: Typecheck
-        run: mypy app
+        run: uv run mypy app
       - name: Test (offline, >=80% coverage)
         env:
           LLM_PROVIDER: mock
-        run: pytest tests/ -v --cov=app --cov-fail-under=80 --cov-report=term-missing
+        run: uv run pytest tests/ -v --cov=app --cov-fail-under=80 --cov-report=term-missing
       - name: Eval Regression & Governance Gates
         run: |
-          python -m app.evals.run
-          python -m app.governance.model_upgrade
+          uv run python -m app.evals.run
+          uv run python -m app.governance.model_upgrade
 
   smoke:
     runs-on: ubuntu-latest

@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1.7
-
 FROM python:3.11.11-slim-bookworm AS builder
 
 WORKDIR /build
