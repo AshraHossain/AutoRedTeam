@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.db.database import Base, create_tables, engine
 from app.db.models import *  # noqa: F401,F403 — registers all models with Base
+from app.orchestrator.graph import get_checkpointer
 
 TEST_DB_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -29,6 +30,7 @@ def _ensure_app_tables():
     loop = asyncio.new_event_loop()
     loop.run_until_complete(_reset())
     loop.close()
+    get_checkpointer().clear()
 
 
 @pytest_asyncio.fixture

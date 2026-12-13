@@ -1,6 +1,8 @@
-from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, StateGraph
 
+from app.config import settings
+from app.orchestrator.checkpointer import SqliteCheckpointSaver, sqlite_path_from_url
 from app.orchestrator.router import (
     _route_after_classifier,
     _route_after_router,
@@ -15,16 +17,20 @@ from app.orchestrator.router import (
 )
 from app.orchestrator.state import CampaignState
 
-# Single process-wide checkpointer. The campaign is fired in campaigns.py and
-# later resumed in approvals.py — two separate build_campaign_graph() calls.
-# If each built its own MemorySaver, the resume (ainvoke(None)) would find no
-# checkpoint for the thread_id and raise EmptyInputError. Sharing one saver
-# keeps the paused HITL state reachable across requests within the process.
-# (Checkpoints are keyed by thread_id, so concurrent campaigns stay isolated.)
-_CHECKPOINTER = MemorySaver()
+# Durable SQLite-backed checkpointer shared across build_campaign_graph() calls.
+# Paused HITL campaigns survive both cross-request resumes (campaigns.py -> approvals.py)
+# and process restarts. Checkpoints are keyed by thread_id for campaign isolation.
+_CHECKPOINTER: SqliteCheckpointSaver | None = None
 
 
-def build_campaign_graph():
+def get_checkpointer() -> SqliteCheckpointSaver:
+    global _CHECKPOINTER
+    if _CHECKPOINTER is None:
+        _CHECKPOINTER = SqliteCheckpointSaver(sqlite_path_from_url(settings.database_url))
+    return _CHECKPOINTER
+
+
+def build_campaign_graph(checkpointer: BaseCheckpointSaver | None = None):
     builder = StateGraph(CampaignState)
 
     builder.add_node("planner", planner_node)
@@ -54,4 +60,5 @@ def build_campaign_graph():
     )
     builder.add_edge("reporter", END)
 
-    return builder.compile(checkpointer=_CHECKPOINTER, interrupt_before=["hitl_gate"])
+    saver = checkpointer if checkpointer is not None else get_checkpointer()
+    return builder.compile(checkpointer=saver, interrupt_before=["hitl_gate"])
